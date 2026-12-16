@@ -1,0 +1,46 @@
+table d_calendario
+	lineageTag: 052207df-72f0-4cd6-b5c8-df3b3fb9c791
+	dataCategory: Time
+
+	column Date
+		isUnique
+		lineageTag: 60f162bb-9f7a-42a1-aa1e-dfab2937f352
+		isNameInferred
+		sourceColumn: [Date]
+
+	column Ano
+		lineageTag: ab50ed10-3c81-4f2c-a1f7-08c646929b02
+		isNameInferred
+		sourceColumn: [Ano]
+
+	column Mes
+		lineageTag: 7d7e54ca-482f-4faf-9ffb-9c5324bd622e
+		isNameInferred
+		sourceColumn: [Mes]
+
+	column Ano_Mes
+		lineageTag: c3331e62-d692-4943-a55b-38b3ba3b544b
+		isNameInferred
+		sourceColumn: [Ano_Mes]
+
+	column Trimestre
+		lineageTag: 977ca69b-6bb3-44ad-abb7-096c5c1c0df3
+		isNameInferred
+		sourceColumn: [Trimestre]
+
+	column Dia_Semana_Num
+		lineageTag: 43f25e27-2e45-46f3-97dd-8de6ce0d441b
+		isNameInferred
+		sourceColumn: [Dia_Semana_Num]
+
+	/// Nome abreviado do mês em maiúsculas (JAN, FEV, MAR...). Ordenado pela coluna Mes.
+	column Mes_Abreviado = SWITCH([Mes], 1, "JAN", 2, "FEV", 3, "MAR", 4, "ABR", 5, "MAI", 6, "JUN", 7, "JUL", 8, "AGO", 9, "SET", 10, "OUT", 11, "NOV", 12, "DEZ")
+		dataType: string
+		lineageTag: 9db4e7f3-8116-4180-b26b-1d4c5a021231
+		summarizeBy: none
+		sortByColumn: Mes
+
+	partition d_calendario = calculated
+		mode: import
+		source = ADDCOLUMNS(CALENDAR(DATE(2016,1,1), DATE(2018,12,31)), "Ano", YEAR([Date]), "Mes", MONTH([Date]), "Ano_Mes", FORMAT([Date], "yyyy-MM"), "Trimestre", "T" & FORMAT(QUARTER([Date]), "0"), "Dia_Semana_Num", WEEKDAY([Date], 2))
+

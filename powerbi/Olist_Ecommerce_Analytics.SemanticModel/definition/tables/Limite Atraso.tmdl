@@ -1,0 +1,12 @@
+table 'Limite Atraso'
+	lineageTag: 39c0865f-b208-49ea-91ee-4bc0c342c0f8
+
+	column Limite_Dias
+		lineageTag: ec9e8213-cc48-401e-82a4-024906672aaa
+		isNameInferred
+		sourceColumn: [Limite_Dias]
+
+	partition 'Limite Atraso' = calculated
+		mode: import
+		source = DATATABLE("Limite_Dias", INTEGER, {{2},{4},{6}})
+

@@ -1,0 +1,30 @@
+model Model
+	culture: pt-BR
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: en-US
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 1
+
+annotation PBI_QueryOrder = ["f_base","d_state","d_city","d_product"]
+
+annotation PBI_ProTooling = ["DevMode","MCP-PBIModeling"]
+
+ref table f_base
+ref table DateTableTemplate_0084a554-7a40-4860-acfe-b56dc52707aa
+ref table d_state
+ref table d_city
+ref table d_product
+ref table d_calendario
+ref table _Medidas
+ref table LocalDateTable_e2c22c25-3c93-4acd-be21-bc70ab9b4acf
+ref table LocalDateTable_a823b3a3-b3b6-4beb-af83-953fbcdb03ef
+ref table LocalDateTable_011cb848-ec77-4b97-9042-68dbb89389ff
+ref table LocalDateTable_526908a4-987a-408c-8eea-9c0fa0d6e6ce
+ref table LocalDateTable_17cef27e-e030-411c-9342-0978e5500adb
+ref table 'Limite Atraso'
+
+ref cultureInfo pt-BR
+

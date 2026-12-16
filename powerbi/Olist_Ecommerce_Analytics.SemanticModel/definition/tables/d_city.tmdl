@@ -1,0 +1,25 @@
+table d_city
+	lineageTag: e2c20211-e5bb-4fd9-b1f8-f1c5ca2b900a
+
+	column Customer_City
+		dataType: string
+		lineageTag: 1693b054-4061-42aa-86c6-9f1c553eaa94
+		summarizeBy: none
+		sourceColumn: Customer_City
+
+		annotation SummarizationSetBy = Automatic
+
+	partition d_city = m
+		mode: import
+		source =
+				let
+				    Fonte = f_base,
+				    #"Outras Colunas Removidas" = Table.SelectColumns(Fonte,{"Customer_City"}),
+				    #"Duplicatas Removidas" = Table.Distinct(#"Outras Colunas Removidas")
+				in
+				    #"Duplicatas Removidas"
+
+	annotation PBI_NavigationStepName = Navegação
+
+	annotation PBI_ResultType = Table
+

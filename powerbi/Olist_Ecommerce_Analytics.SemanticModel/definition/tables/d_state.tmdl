@@ -1,0 +1,27 @@
+table d_state
+	lineageTag: 02ef2129-c7b3-4c41-9240-fdaf1834815b
+
+	column Customer_State
+		dataType: string
+		lineageTag: ff521395-e3a5-4ab9-b7b8-67f194742d87
+		summarizeBy: none
+		sourceColumn: Customer_State
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	partition d_state = m
+		mode: import
+		source =
+				let
+				    Fonte = f_base,
+				    #"Outras Colunas Removidas" = Table.SelectColumns(Fonte,{"Customer_State"}),
+				    #"Duplicatas Removidas" = Table.Distinct(#"Outras Colunas Removidas")
+				in
+				    #"Duplicatas Removidas"
+
+	annotation PBI_NavigationStepName = Navegação
+
+	annotation PBI_ResultType = Table
+

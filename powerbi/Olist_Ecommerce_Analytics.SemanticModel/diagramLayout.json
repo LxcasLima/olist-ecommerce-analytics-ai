@@ -1,0 +1,100 @@
+{
+  "version": "1.1.0",
+  "diagrams": [
+    {
+      "ordinal": 0,
+      "scrollPosition": {
+        "x": 0,
+        "y": 0
+      },
+      "nodes": [
+        {
+          "location": {
+            "x": 661.36800758561219,
+            "y": 133.5801011485521
+          },
+          "nodeIndex": "d_city",
+          "nodeLineageTag": "e2c20211-e5bb-4fd9-b1f8-f1c5ca2b900a",
+          "size": {
+            "height": 104,
+            "width": 234
+          },
+          "zIndex": 1
+        },
+        {
+          "location": {
+            "x": 335.0250630802006,
+            "y": 824.09437200521381
+          },
+          "nodeIndex": "d_product",
+          "nodeLineageTag": "8781dd79-53d4-45c5-aeba-321e83af15be",
+          "size": {
+            "height": 104,
+            "width": 234
+          },
+          "zIndex": 2
+        },
+        {
+          "location": {
+            "x": 331.2580044422748,
+            "y": 414.17220576923467
+          },
+          "nodeIndex": "d_state",
+          "nodeLineageTag": "02ef2129-c7b3-4c41-9240-fdaf1834815b",
+          "size": {
+            "height": 104,
+            "width": 234
+          },
+          "zIndex": 3
+        },
+        {
+          "location": {
+            "x": 657.61376806724411,
+            "y": 485.09105260549637
+          },
+          "nodeIndex": "f_base",
+          "nodeLineageTag": "379fae97-278d-4e74-bfb0-6ddb43cda34a",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 4
+        },
+        {
+          "location": {
+            "x": 983.632761567561,
+            "y": 288.75392679100662
+          },
+          "nodeIndex": "d_calendario",
+          "nodeLineageTag": "052207df-72f0-4cd6-b5c8-df3b3fb9c791",
+          "size": {
+            "height": 224,
+            "width": 234
+          },
+          "zIndex": 5
+        },
+        {
+          "location": {
+            "x": 1423.2683028387914,
+            "y": 40.356240698379281
+          },
+          "nodeIndex": "_Medidas",
+          "nodeLineageTag": "cc2c4279-8d7c-4b0c-ad1a-b0d098071960",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 6
+        }
+      ],
+      "name": "Todas as tabelas",
+      "zoomValue": 63.287087723234073,
+      "pinKeyFieldsToTop": false,
+      "showExtraHeaderInfo": false,
+      "hideKeyFieldsWhenCollapsed": false,
+      "tablesLocked": false
+    }
+  ],
+  "selectedDiagram": "Todas as tabelas",
+  "defaultDiagram": "Todas as tabelas"
+}

@@ -1,0 +1,256 @@
+table f_base
+	lineageTag: 379fae97-278d-4e74-bfb0-6ddb43cda34a
+
+	column Order_Id
+		dataType: string
+		lineageTag: ecf51b18-8d85-4716-8113-e96e53243f9c
+		summarizeBy: none
+		sourceColumn: Order_Id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Order_Status
+		dataType: string
+		lineageTag: c179345d-1fff-4c1d-9712-7291ae1e6c59
+		summarizeBy: none
+		sourceColumn: Order_Status
+
+		annotation SummarizationSetBy = Automatic
+
+	column Customer_Id
+		dataType: string
+		lineageTag: 53015f50-dcdf-43c4-b228-5f7097943a82
+		summarizeBy: none
+		sourceColumn: Customer_Id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Order_Purchase_Timestamp
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 86aba26d-45d0-49ed-99b2-c3e10fc076f8
+		summarizeBy: none
+		sourceColumn: Order_Purchase_Timestamp
+
+		variation Variation
+			isDefault
+			relationship: beaab3d4-6288-4ed8-b48b-a111b3049e40
+			defaultHierarchy: LocalDateTable_e2c22c25-3c93-4acd-be21-bc70ab9b4acf.'Hierarquia de datas'
+
+		annotation SummarizationSetBy = Automatic
+
+	column Order_Approved_At
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 7f2082de-8a18-42d6-aa0c-dd78abdb3408
+		summarizeBy: none
+		sourceColumn: Order_Approved_At
+
+		variation Variation
+			isDefault
+			relationship: 479134c5-7540-4fba-86ad-e8507ae3008f
+			defaultHierarchy: LocalDateTable_a823b3a3-b3b6-4beb-af83-953fbcdb03ef.'Hierarquia de datas'
+
+		annotation SummarizationSetBy = Automatic
+
+	column Order_Delivered_Carrier_Date
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: d4627c1a-e44c-4dcd-8067-26e511185aea
+		summarizeBy: none
+		sourceColumn: Order_Delivered_Carrier_Date
+
+		variation Variation
+			isDefault
+			relationship: cfed6032-8f7d-4049-998b-7296a1482265
+			defaultHierarchy: LocalDateTable_011cb848-ec77-4b97-9042-68dbb89389ff.'Hierarquia de datas'
+
+		annotation SummarizationSetBy = Automatic
+
+	column Order_Delivered_Customer_Date
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 9a62e9b1-02b2-43be-9dce-f14a45fb8abb
+		summarizeBy: none
+		sourceColumn: Order_Delivered_Customer_Date
+
+		variation Variation
+			isDefault
+			relationship: b129c9e4-1311-46fb-b6fb-a4bccff695b9
+			defaultHierarchy: LocalDateTable_526908a4-987a-408c-8eea-9c0fa0d6e6ce.'Hierarquia de datas'
+
+		annotation SummarizationSetBy = Automatic
+
+	column Order_Estimated_Delivery_Date
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: e293f2e4-2f43-4e11-baf2-fa2343712892
+		summarizeBy: none
+		sourceColumn: Order_Estimated_Delivery_Date
+
+		variation Variation
+			isDefault
+			relationship: 92ee0d89-cf68-4001-80c9-897087f58ae3
+			defaultHierarchy: LocalDateTable_17cef27e-e030-411c-9342-0978e5500adb.'Hierarquia de datas'
+
+		annotation SummarizationSetBy = Automatic
+
+	column Product_Id
+		dataType: string
+		lineageTag: 90a36023-4d53-41e2-89ec-da41efade39d
+		summarizeBy: none
+		sourceColumn: Product_Id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Product_Category_Name
+		dataType: string
+		lineageTag: 1c839a25-9ce2-4522-ac18-fa3447f40b3c
+		summarizeBy: none
+		sourceColumn: Product_Category_Name
+
+		annotation SummarizationSetBy = Automatic
+
+	column Seller_Id
+		dataType: string
+		lineageTag: 0615adc7-a742-4da7-a610-63352f4e27df
+		summarizeBy: none
+		sourceColumn: Seller_Id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Price
+		dataType: double
+		lineageTag: cc435397-5659-42b2-8b0a-adcd8607f58e
+		summarizeBy: sum
+		sourceColumn: Price
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column Freight_Value
+		dataType: double
+		lineageTag: 8179d78b-d95f-45dc-a02c-7119495ea8bf
+		summarizeBy: sum
+		sourceColumn: Freight_Value
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column Customer_State
+		dataType: string
+		lineageTag: 72005cc8-8064-4152-91f1-4602f4c40bb3
+		summarizeBy: none
+		sourceColumn: Customer_State
+
+		annotation SummarizationSetBy = Automatic
+
+	column Customer_City
+		dataType: string
+		lineageTag: 28e94bb5-09ef-4895-80c2-1a7356b6e7f9
+		summarizeBy: none
+		sourceColumn: Customer_City
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Data da compra sem hora (chave para d_calendario)
+	column Data_Compra = TRUNC(f_base[Order_Purchase_Timestamp])
+		dataType: dateTime
+		formatString: dd/MM/yyyy
+		lineageTag: 378091dd-1eac-4275-b73d-885290a90ee0
+		summarizeBy: none
+
+	/// Data de aprovacao sem hora (chave para d_calendario)
+	column Data_Aprovacao = TRUNC(f_base[Order_Approved_At])
+		dataType: dateTime
+		formatString: dd/MM/yyyy
+		lineageTag: 455f3d3c-a288-4694-8931-39ab537c03cd
+		summarizeBy: none
+
+	/// Data de envio a transportadora sem hora
+	column Data_Envio_Transportadora = TRUNC(f_base[Order_Delivered_Carrier_Date])
+		dataType: dateTime
+		formatString: dd/MM/yyyy
+		lineageTag: d19d5ec9-be3d-4636-b261-58c656c8aa04
+		summarizeBy: none
+
+	/// Data de entrega ao cliente sem hora
+	column Data_Entrega_Cliente = TRUNC(f_base[Order_Delivered_Customer_Date])
+		dataType: dateTime
+		formatString: dd/MM/yyyy
+		lineageTag: 7d2766db-0dd0-45e9-a6de-35d7ded2e74a
+		summarizeBy: none
+
+	/// Data estimada de entrega sem hora
+	column Data_Entrega_Estimada = TRUNC(f_base[Order_Estimated_Delivery_Date])
+		dataType: dateTime
+		formatString: dd/MM/yyyy
+		lineageTag: 3a9a1917-584f-48a9-9fc5-8fc8db1ac26a
+		summarizeBy: none
+
+	column Customer_Unique_Id
+		dataType: string
+		lineageTag: 5b72a2c2-25f6-4059-82bc-5657177272d6
+		summarizeBy: none
+		sourceColumn: Customer_Unique_Id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Customer_Zip_Code_Prefix
+		dataType: int64
+		formatString: 0
+		lineageTag: 81d2ca20-8bbf-49e0-b045-66fe9686f692
+		summarizeBy: none
+		sourceColumn: Customer_Zip_Code_Prefix
+
+		annotation SummarizationSetBy = Automatic
+
+	column Customer_Latitude
+		dataType: double
+		lineageTag: c77299c4-dc89-4747-930d-92d9de1854e2
+		summarizeBy: none
+		sourceColumn: Customer_Latitude
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column Customer_Longitude
+		dataType: double
+		lineageTag: 5b0db346-666d-4d20-839d-98b4be3b4eb0
+		summarizeBy: none
+		sourceColumn: Customer_Longitude
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	/// Dias de atraso do pedido: 0 se entregue no prazo; n se entregue n dias após a data estimada (por dia). Em branco se não Delivered ou sem entrega.
+	column Dias_Atraso = IF(f_base[Order_Status] = "delivered" && NOT ISBLANK(f_base[Data_Entrega_Cliente]), MAX(0, DATEDIFF(f_base[Data_Entrega_Estimada], f_base[Data_Entrega_Cliente], DAY)))
+		dataType: int64
+		lineageTag: 4445be76-e743-412f-923e-a61615ae5895
+		summarizeBy: none
+
+	/// Flag do atraso: No prazo, 1 dia atrasado, 2 dias atrasados etc. Em branco se não entregue.
+	column Flag_Atraso = IF(ISBLANK(f_base[Dias_Atraso]), BLANK(), IF(f_base[Dias_Atraso] = 0, "No prazo", IF(f_base[Dias_Atraso] = 1, "1 dia atrasado", f_base[Dias_Atraso] & " dias atrasados")))
+		dataType: string
+		lineageTag: 5f34995b-5393-45db-834e-71957f4256c2
+		summarizeBy: none
+
+	partition f_base = m
+		mode: import
+		source =
+				let
+				    Fonte = PostgreSQL.Database("localhost:5432", "ecommerce_db"),
+				    analytics_vw_sales_base = Fonte{[Schema="analytics",Item="vw_sales_base_v2"]}[Data],
+				    #"Valor Substituído" = Table.ReplaceValue(analytics_vw_sales_base,"_"," ",Replacer.ReplaceText,{"Product_Category_Name"}),
+				    #"Valor Substituído1" = Table.ReplaceValue(#"Valor Substituído"," E "," e ",Replacer.ReplaceText,{"Product_Category_Name"})
+				in
+				    #"Valor Substituído1"
+
+	annotation PBI_NavigationStepName = Navegação
+
+	annotation PBI_ResultType = Table
+

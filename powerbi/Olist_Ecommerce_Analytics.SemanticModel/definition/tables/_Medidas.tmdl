@@ -1,0 +1,990 @@
+table _Medidas
+	lineageTag: cc2c4279-8d7c-4b0c-ad1a-b0d098071960
+
+	/// Soma de Price (itens de pedido).
+	measure 'Receita Total' = SUM(f_base[Price])
+		formatString: "R$" #,##0.00
+		displayFolder: Comerciais
+		lineageTag: 534bac72-b949-44fc-a528-541a91448dfe
+
+	/// Soma de Freight_Value (itens de pedido).
+	measure 'Frete Total' = SUM(f_base[Freight_Value])
+		formatString: "R$" #,##0.00
+		displayFolder: Comerciais
+		lineageTag: 1b03ca3c-002c-409c-abb3-74786f2ccb40
+
+	/// Receita Total + Frete Total.
+	measure 'Receita com Frete' = [Receita Total] + [Frete Total]
+		formatString: "R$" #,##0.00
+		displayFolder: Comerciais
+		lineageTag: 7a2b7f28-5f59-4e8a-b3e9-e3c3c716ef5e
+
+	/// Pedidos distintos (Order_Id).
+	measure 'Total de Pedidos' = DISTINCTCOUNT(f_base[Order_Id])
+		formatString: #,##0
+		displayFolder: Comerciais
+		lineageTag: 79f52003-45c3-4fd2-8ebd-448875f1f220
+
+	/// Linhas da tabela fato (um item por linha).
+	measure 'Total de Itens Vendidos' = COUNTROWS(f_base)
+		formatString: #,##0
+		displayFolder: Comerciais
+		lineageTag: 00bb465d-749d-4799-a575-74898047b834
+
+	/// Receita Total / Total de Pedidos.
+	measure 'Ticket Médio' = DIVIDE([Receita Total], [Total de Pedidos])
+		formatString: "R$" #,##0.00
+		displayFolder: Comerciais
+		lineageTag: 398bc62b-3a37-4cf3-9199-6c0728aba8d7
+
+	/// Pedidos distintos com Order_Delivered_Customer_Date preenchida.
+	measure 'Pedidos Entregues' = CALCULATE(DISTINCTCOUNT(f_base[Order_Id]), NOT ISBLANK(f_base[Data_Entrega_Cliente]))
+		formatString: #,##0
+		displayFolder: Logísticos
+		lineageTag: 21b16430-1903-4ed4-b27e-20f9192bdc4f
+
+	/// Pedidos entregues com data efetiva posterior à data estimada. Não entregues não são atrasados.
+	measure 'Diagnostico - Linhas' =
+			
+			COUNTROWS(ALL(f_base)))
+		formatString: #,##0
+		displayFolder: Logísticos
+		lineageTag: 1e584327-ef78-4a84-80d4-4632f9fe414a
+
+	/// Média por pedido entregue de (data efetiva de entrega - data de compra), em dias.
+	measure 'Tempo Médio de Entrega' = VAR PedidosEntregues = FILTER(f_base, NOT ISBLANK(f_base[Order_Delivered_Customer_Date])) RETURN AVERAGEX(SUMMARIZE(PedidosEntregues, f_base[Order_Id], "Dias", MIN(f_base[Order_Delivered_Customer_Date]) - MIN(f_base[Order_Purchase_Timestamp])), [Dias])
+		formatString: #,##0.00 "dias"
+		displayFolder: Logísticos
+		lineageTag: 1e16a6d8-6233-4399-a333-8526d863647c
+
+	/// Pedidos entregues até a data estimada / Pedidos entregues.
+	measure 'Percentual de Entregas no Prazo' = DIVIDE(CALCULATE(DISTINCTCOUNT(f_base[Order_Id]), FILTER(f_base, NOT ISBLANK(f_base[Data_Entrega_Cliente]) && f_base[Data_Entrega_Cliente] <= f_base[Data_Entrega_Estimada])), [Pedidos Entregues])
+		formatString: 0.00%
+		displayFolder: Logísticos
+		lineageTag: b839876a-09e4-401b-8c81-7a969578a878
+
+	/// Quatro cartões HTML (Receita de Produtos, Frete, Total de Pedidos, Ticket Médio) com variação vs período anterior, seta e cor dinâmica. Frete invertido (aumento = vermelho). Sem comparação: 'Comparação indisponível' em cor neutra.
+	measure 'HTML Cartões' =
+			VAR css = "<style>html,body{height:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#f2f7ff}"
+			& ".strip{display:flex;gap:12px;height:100%;box-sizing:border-box;padding:8px}"
+			& ".card{position:relative;flex:1;min-width:0;overflow:hidden;border-radius:14px;padding:14px 18px;background:rgba(255,255,255,0.06);border:1px solid rgba(120,200,255,0.20);box-shadow:0 6px 24px rgba(0,0,0,0.35);animation:fadeUp .6s ease both}"
+			& ".card:nth-child(2){animation-delay:.08s}.card:nth-child(3){animation-delay:.16s}.card:nth-child(4){animation-delay:.24s}"
+			& ".accent{width:44px;height:3px;border-radius:2px;margin-bottom:10px}"
+			& ".a1{background:linear-gradient(90deg,#b6ff3b,#1e90ff)}.a2{background:#1e90ff}.a3{background:#b6ff3b}.a4{background:linear-gradient(90deg,#1e90ff,#b6ff3b)}"
+			& ".label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9fb3d1}"
+			& ".value{font-size:26px;font-weight:700;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+			& ".delta{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:14px;font-weight:600}"
+			& ".good{color:#b6ff3b}.bad{color:#ff4d6d}.neu{color:#9fb3d1}"
+			& ".vs{font-size:12px;font-weight:400;color:#7f93b3}"
+			& "@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}</style>"
+			VAR VRec = [Variação Receita]
+			VAR VFre = [Variação Frete]
+			VAR VPed = [Variação Pedidos]
+			VAR VTkt = [Variação Ticket Médio]
+			VAR D1 = IF(ISBLANK(VRec), "<div class='delta neu'>Comparação indisponível</div>",
+			"<div class='delta " & IF(VRec > 0, "good", IF(VRec < 0, "bad", "neu")) & "'>"
+			& IF(VRec > 0, "&#9650;", IF(VRec < 0, "&#9660;", "&#9679;"))
+			& " " & FORMAT(ABS(VRec), "0.00%")
+			& "<span class='vs'>vs. período anterior</span></div>")
+			VAR D2 = IF(ISBLANK(VFre), "<div class='delta neu'>Comparação indisponível</div>",
+			"<div class='delta " & IF(VFre > 0, "bad", IF(VFre < 0, "good", "neu")) & "'>"
+			& IF(VFre > 0, "&#9650;", IF(VFre < 0, "&#9660;", "&#9679;"))
+			& " " & FORMAT(ABS(VFre), "0.00%")
+			& "<span class='vs'>vs. período anterior</span></div>")
+			VAR D3 = IF(ISBLANK(VPed), "<div class='delta neu'>Comparação indisponível</div>",
+			"<div class='delta " & IF(VPed > 0, "good", IF(VPed < 0, "bad", "neu")) & "'>"
+			& IF(VPed > 0, "&#9650;", IF(VPed < 0, "&#9660;", "&#9679;"))
+			& " " & FORMAT(ABS(VPed), "0.00%")
+			& "<span class='vs'>vs. período anterior</span></div>")
+			VAR D4 = IF(ISBLANK(VTkt), "<div class='delta neu'>Comparação indisponível</div>",
+			"<div class='delta " & IF(VTkt > 0, "good", IF(VTkt < 0, "bad", "neu")) & "'>"
+			& IF(VTkt > 0, "&#9650;", IF(VTkt < 0, "&#9660;", "&#9679;"))
+			& " " & FORMAT(ABS(VTkt), "0.00%")
+			& "<span class='vs'>vs. período anterior</span></div>")
+			VAR C1 = "<div class='card'><div class='accent a1'></div><div class='label'>Receita de Produtos</div>"
+			& "<div class='value'>" & IF(ISBLANK([Receita Total]), "-", "R$ " & FORMAT([Receita Total], "#,##0.00")) & "</div>" & D1 & "</div>"
+			VAR C2 = "<div class='card'><div class='accent a2'></div><div class='label'>Frete</div>"
+			& "<div class='value'>" & IF(ISBLANK([Frete Total]), "-", "R$ " & FORMAT([Frete Total], "#,##0.00")) & "</div>" & D2 & "</div>"
+			VAR C3 = "<div class='card'><div class='accent a3'></div><div class='label'>Total de Pedidos</div>"
+			& "<div class='value'>" & IF(ISBLANK([Total de Pedidos]), "-", FORMAT([Total de Pedidos], "#,##0")) & "</div>" & D3 & "</div>"
+			VAR C4 = "<div class='card'><div class='accent a4'></div><div class='label'>Ticket Médio</div>"
+			& "<div class='value'>" & IF(ISBLANK([Ticket Médio]), "-", "R$ " & FORMAT([Ticket Médio], "#,##0.00")) & "</div>" & D4 & "</div>"
+			RETURN css & "<div class='strip'>" & C1 & C2 & C3 & C4 & "</div>"
+		displayFolder: Visuais HTML
+		lineageTag: b66dc8c8-da6b-4b17-bd58-a213942ac6bc
+
+	/// Receita no período imediatamente anterior de mesma duração. BLANK se não houver filtro em d_calendario, se o intervalo não for contínuo ou se algum período estiver fora dos dados.
+	measure 'Receita Total Anterior' =
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR Valido = ISFILTERED(d_calendario) && (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			RETURN IF(Valido, CALCULATE([Receita Total], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK())
+		formatString: "R$" #,##0.00
+		displayFolder: Comparação temporal
+		lineageTag: e8e7a2d5-7533-4449-9e43-064b721ca505
+
+	/// Frete no período imediatamente anterior de mesma duração. Mesma lógica de validade de Receita Total Anterior.
+	measure 'Frete Total Anterior' =
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR Valido = ISFILTERED(d_calendario) && (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			RETURN IF(Valido, CALCULATE([Frete Total], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK())
+		formatString: "R$" #,##0.00
+		displayFolder: Comparação temporal
+		lineageTag: 83a2dcdf-467b-450d-a7b8-fff01b4d54f6
+
+	/// Pedidos distintos no período imediatamente anterior de mesma duração. Mesma lógica de validade.
+	measure 'Total de Pedidos Anterior' =
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR Valido = ISFILTERED(d_calendario) && (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			RETURN IF(Valido, CALCULATE([Total de Pedidos], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK())
+		formatString: #,##0
+		displayFolder: Comparação temporal
+		lineageTag: ee5c4a41-5bd0-43ed-871e-8bdf6736622f
+
+	/// Ticket Médio no período anterior: Receita Total Anterior / Total de Pedidos Anterior.
+	measure 'Ticket Médio Anterior' = DIVIDE([Receita Total Anterior], [Total de Pedidos Anterior])
+		formatString: "R$" #,##0.00
+		displayFolder: Comparação temporal
+		lineageTag: 11a17138-4da0-4fe6-a770-b56ba90aa399
+
+	/// Variação % da Receita Total vs período anterior. Com filtro de data: período selecionado vs anterior de mesma duração. Sem filtro de data: último mês completo da base vs mês anterior (fixo).
+	measure 'Variação Receita' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR Atual = IF(Filtrado, [Receita Total], CALCULATE([Receita Total], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, [Receita Total Anterior], CALCULATE([Receita Total], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: Comparação temporal
+		lineageTag: 2aec8833-7dbe-42be-a3ec-1ce214073c00
+
+	/// Variação % do Frete Total vs período anterior. Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior (fixo).
+	measure 'Variação Frete' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR Atual = IF(Filtrado, [Frete Total], CALCULATE([Frete Total], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, [Frete Total Anterior], CALCULATE([Frete Total], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: Comparação temporal
+		lineageTag: f7445d09-9102-4c4d-b9db-e3b11063baca
+
+	/// Variação % do Total de Pedidos vs período anterior. Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior (fixo).
+	measure 'Variação Pedidos' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR Atual = IF(Filtrado, [Total de Pedidos], CALCULATE([Total de Pedidos], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, [Total de Pedidos Anterior], CALCULATE([Total de Pedidos], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: Comparação temporal
+		lineageTag: 0f7aef64-b649-4d19-9bd2-41255272b696
+
+	/// Variação % do Ticket Médio vs período anterior. Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior (fixo).
+	measure 'Variação Ticket Médio' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR Atual = IF(Filtrado, [Ticket Médio], DIVIDE(CALCULATE([Receita Total], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))), CALCULATE([Total de Pedidos], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0)))))
+			VAR Anterior = IF(Filtrado, [Ticket Médio Anterior], DIVIDE(CALCULATE([Receita Total], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))), CALCULATE([Total de Pedidos], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1)))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: Comparação temporal
+		lineageTag: 5837a426-99e4-41e6-bc51-cf0e71e05ceb
+
+	/// Gráfico SVG/HTML de evolução mensal da Receita Total. Eixo temporal fixo no histórico completo da base (não é afetado por segmentadores de data). Filtros de estado, categoria e demais continuam aplicados. Meses completos sem venda são zero. Tendência por mínimos quadrados, recortada na área do gráfico.
+	measure 'HTML Evolução Mensal' =
+			VAR MinD = CALCULATE(MIN(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR InicioOk = IF(MinD = DATE(YEAR(MinD), MONTH(MinD), 1), DATE(YEAR(MinD), MONTH(MinD), 1), EDATE(DATE(YEAR(MinD), MONTH(MinD), 1), 1))
+			VAR FimOk = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR nM = MAX(0, (YEAR(FimOk) * 12 + MONTH(FimOk)) - (YEAR(InicioOk) * 12 + MONTH(InicioOk)))
+			VAR Tbl = FILTER(ADDCOLUMNS(ADDCOLUMNS(GENERATESERIES(0, nM, 1), "Mo", EDATE(InicioOk, [Value])), "Ano", YEAR([Mo]), "Mes", MONTH([Mo]), "Rec", COALESCE(CALCULATE([Receita Total], REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]), DATESBETWEEN(d_calendario[Date], [Mo], EOMONTH([Mo], 0))), 0)), [Mo] <= FimOk)
+			VAR N = COUNTROWS(Tbl)
+			VAR ZeroMeses = COUNTROWS(FILTER(Tbl, [Rec] = 0))
+			VAR KeyMin = MINX(Tbl, [Ano] * 12 + [Mes])
+			VAR KeyMax = MAXX(Tbl, [Ano] * 12 + [Mes])
+			VAR Span = MAX(1, KeyMax - KeyMin)
+			VAR MaxRec = MAX(1, MAXX(Tbl, [Rec]))
+			VAR Sx = SUMX(Tbl, [Ano] * 12 + [Mes] - KeyMin)
+			VAR Sy = SUMX(Tbl, [Rec])
+			VAR Sxy = SUMX(Tbl, ([Ano] * 12 + [Mes] - KeyMin) * [Rec])
+			VAR Sxx = SUMX(Tbl, ([Ano] * 12 + [Mes] - KeyMin) * ([Ano] * 12 + [Mes] - KeyMin))
+			VAR Slope = DIVIDE(N * Sxy - Sx * Sy, N * Sxx - Sx * Sx)
+			VAR Intercept = DIVIDE(Sy - Slope * Sx, N)
+			VAR PLo = DIVIDE(0 - Intercept, Slope)
+			VAR PHi = DIVIDE(MaxRec - Intercept, Slope)
+			VAR PA = IF(Slope = 0, 0, MAX(0, MIN(PLo, PHi)))
+			VAR PB = IF(Slope = 0, Span, MIN(Span, MAX(PLo, PHi)))
+			VAR TrendOk = N >= 3 && IF(Slope = 0, AND(Intercept >= 0, Intercept <= MaxRec), PA <= PB)
+			VAR TX1 = ROUND(60 + PA * 920 / Span, 0)
+			VAR TY1 = ROUND(MIN(280, MAX(20, 280 - (Intercept + Slope * PA) / MaxRec * 260)), 0)
+			VAR TX2 = ROUND(60 + PB * 920 / Span, 0)
+			VAR TY2 = ROUND(MIN(280, MAX(20, 280 - (Intercept + Slope * PB) / MaxRec * 260)), 0)
+			VAR LinhaTend = IF(TrendOk, "<line class='trend' x1='" & TX1 & "' y1='" & TY1 & "' x2='" & TX2 & "' y2='" & TY2 & "'/>", "")
+			VAR PeakRec = MAXX(Tbl, [Rec])
+			VAR PeakKey = MAXX(FILTER(Tbl, [Rec] = PeakRec), [Ano] * 12 + [Mes])
+			VAR PeakAno = INT((PeakKey - 1) / 12)
+			VAR PeakMes = PeakKey - PeakAno * 12
+			VAR PeakX = ROUND(60 + (PeakKey - KeyMin) * 920 / Span, 0)
+			VAR PeakY = ROUND(280 - PeakRec / MaxRec * 260, 0)
+			VAR LastRec = MAXX(FILTER(Tbl, [Ano] * 12 + [Mes] = KeyMax), [Rec])
+			VAR LastAno = INT((KeyMax - 1) / 12)
+			VAR LastMes = KeyMax - LastAno * 12
+			VAR Pts = CONCATENATEX(Tbl, ROUND(60 + ([Ano] * 12 + [Mes] - KeyMin) * 920 / Span, 0) & "," & ROUND(280 - [Rec] / MaxRec * 260, 0), " ", [Ano] * 12 + [Mes], ASC)
+			VAR AreaPts = "60,280 " & Pts & " " & ROUND(60 + (KeyMax - KeyMin) * 920 / Span, 0) & ",280"
+			VAR Grid = CONCATENATEX(GENERATESERIES(0, 4, 1), "<line class='grid' x1='60' x2='980' y1='" & ROUND(280 - [Value] * 65, 0) & "' y2='" & ROUND(280 - [Value] * 65, 0) & "'/><text class='yl' x='52' y='" & ROUND(284 - [Value] * 65, 0) & "' text-anchor='end'>R$ " & FORMAT(MaxRec * [Value] / 4 / 1000, "#,##0") & " mil</text>", "", [Value], ASC)
+			VAR Dots = CONCATENATEX(Tbl, "<circle class='dot' cx='" & ROUND(60 + ([Ano] * 12 + [Mes] - KeyMin) * 920 / Span, 0) & "' cy='" & ROUND(280 - [Rec] / MaxRec * 260, 0) & "' r='4'/>", "", [Ano] * 12 + [Mes], ASC)
+			VAR XLabels = CONCATENATEX(Tbl, "<text class='xl' x='" & ROUND(60 + ([Ano] * 12 + [Mes] - KeyMin) * 920 / Span, 0) & "' y='302' text-anchor='middle'>" & IF(OR(N <= 12, [Mes] = 1), MID("JanFevMarAbrMaiJunJulAgoSetOutNovDez", ([Mes] - 1) * 3 + 1, 3) & "/" & [Ano], MID("JanFevMarAbrMaiJunJulAgoSetOutNovDez", ([Mes] - 1) * 3 + 1, 3)) & "</text>", "", [Ano] * 12 + [Mes], ASC)
+			VAR Peak = "<circle class='peak' cx='" & PeakX & "' cy='" & PeakY & "' r='6'/><text class='pl' x='" & PeakX & "' y='" & (PeakY - 10) & "' text-anchor='middle'>Pico</text>"
+			VAR Svg = "<svg viewBox='0 0 1000 320' preserveAspectRatio='xMidYMid meet'><defs><linearGradient id='ag' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#b6ff3b' stop-opacity='0.35'/><stop offset='1' stop-color='#b6ff3b' stop-opacity='0'/></linearGradient></defs>"
+			& Grid & "<line class='axis' x1='60' x2='980' y1='280' y2='280'/>"
+			& "<polygon class='area' points='" & AreaPts & "'/>" & LinhaTend
+			& "<polyline class='line' points='" & Pts & "'/>" & Dots & Peak & XLabels & "</svg>"
+			VAR SufixoZero = IF(ZeroMeses > 0, " · " & ZeroMeses & " sem vendas", "")
+			VAR Hd = "<div class='hd'><div><div class='t'>Evolução mensal da receita</div><div class='s'>Receita de produtos por mês de compra · " & N & IF(N = 1, " mês completo", " meses completos") & SufixoZero & "</div></div>"
+			& "<div class='kp'><span class='pk'>Pico: " & MID("JanFevMarAbrMaiJunJulAgoSetOutNovDez", (PeakMes - 1) * 3 + 1, 3) & "/" & PeakAno & " · R$ " & FORMAT(PeakRec, "#,##0.00") & "</span>"
+			& "<span class='lt'>Último: " & MID("JanFevMarAbrMaiJunJulAgoSetOutNovDez", (LastMes - 1) * 3 + 1, 3) & "/" & LastAno & " · R$ " & FORMAT(LastRec, "#,##0.00") & "</span></div></div>"
+			VAR Css = "<style>html,body{height:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#f2f7ff}"
+			& ".panel{box-sizing:border-box;height:100%;padding:14px 18px;border-radius:14px;background:rgba(255,255,255,0.06);border:1px solid rgba(120,200,255,0.20);box-shadow:0 6px 24px rgba(0,0,0,0.35);display:flex;flex-direction:column;animation:fadeUp .6s ease both}"
+			& ".hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}"
+			& ".t{font-size:14px;font-weight:600;color:#f2f7ff}.s{font-size:12px;color:#9fb3d1;margin-top:2px}"
+			& ".kp{display:flex;gap:16px;font-size:12px;font-weight:600}.pk{color:#b6ff3b}.lt{color:#1e90ff}"
+			& ".chart{flex:1;min-height:0;margin-top:8px}.chart svg{width:100%;height:100%;display:block}"
+			& ".grid{stroke:rgba(159,179,209,0.14);stroke-width:1}.axis{stroke:rgba(159,179,209,0.30);stroke-width:1}"
+			& ".area{fill:url(#ag)}.line{fill:none;stroke:#b6ff3b;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}"
+			& ".dot{fill:#0b1a2e;stroke:#b6ff3b;stroke-width:2}.peak{fill:#b6ff3b;stroke:#1e90ff;stroke-width:2}"
+			& ".trend{stroke:#1e90ff;stroke-width:1.5;stroke-dasharray:6 5;opacity:.9}"
+			& ".yl,.xl{fill:#9fb3d1;font-size:12px}.pl{fill:#f2f7ff;font-size:12px;font-weight:600}"
+			& "@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}</style>"
+			RETURN IF(N = 0, Css & "<div class='panel'><div class='t'>Sem meses completos no período selecionado</div></div>", Css & "<div class='panel'>" & Hd & "<div class='chart'>" & Svg & "</div></div>")
+		displayFolder: Visuais HTML
+		lineageTag: 964791f0-bc36-453b-8359-5d6c908ff430
+
+	/// Ranking HTML de receita por estado (top 12 + demais). Usa [Receita Total] (receita de produtos, sem frete). Participação sobre a receita total (REMOVEFILTERS d_state), respeitando demais filtros da página.
+	measure 'HTML Receita por Estado' =
+			VAR TotalNac = CALCULATE([Receita Total], REMOVEFILTERS(d_state))
+			VAR Base = FILTER(SUMMARIZE(d_state, d_state[Customer_State], "Rec", [Receita Total]), NOT ISBLANK([Rec]) && [Rec] > 0)
+			VAR RankTbl = TOPN(15, Base, [Rec], DESC)
+			VAR NTot = COUNTROWS(Base)
+			VAR NOut = MAX(0, NTot - 15)
+			VAR Outros = TotalNac - SUMX(RankTbl, [Rec])
+			VAR MaxV = MAX(1, MAXX(RankTbl, [Rec]))
+			VAR Linhas = CONCATENATEX(RankTbl, VAR Pos = RANKX(RankTbl, [Rec], , DESC) RETURN "<div class='row" & IF(Pos <= 3, " top", "") & "'><span class='rk'>" & Pos & "</span><span class='nm'>" & [Customer_State] & "</span><div class='bar'><div class='fill' style='width:" & ROUND(DIVIDE([Rec], MaxV) * 100, 0) & "%'></div></div><span class='vl'>R$ " & FORMAT([Rec], "#,##0") & "</span><span class='pc'>" & FORMAT(DIVIDE([Rec], TotalNac), "0.00%") & "</span></div>", "", [Rec], DESC)
+			VAR Demais = IF(NOut > 0, "<div class='row sub'><span class='rk'></span><span class='nm'>Demais estados (" & NOut & ")</span><div class='bar'></div><span class='vl'>R$ " & FORMAT(Outros, "#,##0") & "</span><span class='pc'>" & FORMAT(DIVIDE(Outros, TotalNac), "0.00%") & "</span></div>", "")
+			VAR Css = "<style>html,body{height:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#f2f7ff}"
+			& ".panel{box-sizing:border-box;height:100%;padding:14px 18px;border-radius:14px;background:rgba(255,255,255,0.06);border:1px solid rgba(120,200,255,0.20);box-shadow:0 6px 24px rgba(0,0,0,0.35);display:flex;flex-direction:column;animation:fadeUp .6s ease both}"
+			& ".t{font-size:14px;font-weight:600;color:#f2f7ff}.s{font-size:12px;color:#9fb3d1;margin-top:2px}"
+			& ".list{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;margin-top:10px}"
+			& ".row{display:grid;grid-template-columns:22px minmax(90px,170px) 1fr 110px 62px;align-items:center;gap:10px;font-size:12px}"
+			& ".rk{color:#7f93b3;text-align:right}"
+			& ".nm{color:#f2f7ff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+			& ".bar{height:8px;border-radius:6px;background:rgba(30,144,255,0.14);overflow:hidden}"
+			& ".fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#1e90ff,#4aa8ff)}"
+			& ".top .fill{background:linear-gradient(90deg,#1e90ff,#b6ff3b)}.top .nm{color:#b6ff3b}"
+			& ".vl{text-align:right;white-space:nowrap;color:#f2f7ff;font-variant-numeric:tabular-nums}"
+			& ".pc{text-align:right;color:#9fb3d1;white-space:nowrap}"
+			& ".sub .nm{color:#9fb3d1;font-weight:400}.sub .vl{color:#9fb3d1}"
+			& "@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}</style>"
+			VAR Hd = "<div class='t'>Receita por estado</div><div class='s'>" & IF(NTot > 15, "Top 15 de " & NTot & " estados", NTot & " estados") & " · participação na receita total</div>"
+			RETURN IF(NTot = 0, Css & "<div class='panel'><div class='t'>Sem receita no período selecionado</div></div>", Css & "<div class='panel'>" & Hd & "<div class='list'>" & Linhas & Demais & "</div></div>")
+		displayFolder: Visuais HTML
+		lineageTag: cf03df89-e634-412a-b8cb-f0425fb1372e
+
+	/// Ranking HTML de receita por categoria (top 10 + outras + sem categoria). Usa [Receita Total] (receita de produtos, sem frete). Participação sobre a receita total (REMOVEFILTERS d_product), respeitando demais filtros da página.
+	measure 'HTML Receita por Categoria' = ```
+			
+			VAR TotalNac =
+			    CALCULATE([Receita Total], REMOVEFILTERS(d_product))
+			VAR SemCat =
+			    CALCULATE([Receita Total], ISBLANK(f_base[Product_Category_Name]))
+			VAR Base =
+			    FILTER(
+			        SUMMARIZE(
+			            d_product,
+			            d_product[Product_Category_Name],
+			            "Rec", [Receita Total]
+			        ),
+			        NOT ISBLANK([Rec]) && [Rec] > 0
+			    )
+			VAR RankTbl = TOPN(10, Base, [Rec], DESC)
+			VAR NTot = COUNTROWS(Base)
+			VAR NOut = MAX(0, NTot - 10)
+			VAR Outras = TotalNac - SUMX(RankTbl, [Rec]) - SemCat
+			VAR MaxV = MAX(1, MAXX(RankTbl, [Rec]))
+			VAR Linhas =
+			    CONCATENATEX(
+			        RankTbl,
+			        VAR Pos = RANKX(RankTbl, [Rec], , DESC)
+			        RETURN
+			            "<div class='row" & IF(Pos <= 3, " top", "") & "'><span class='rk'>" & Pos &
+			            "</span><span class='nm'>" & SUBSTITUTE([Product_Category_Name], "_", " ") &
+			            "</span><div class='bar'><div class='fill' style='width:" &
+			            ROUND(DIVIDE([Rec], MaxV) * 100, 0) &
+			            "%'></div></div><span class='vl'>R$ " &
+			            FORMAT([Rec], "#,##0") &
+			            "</span><span class='pc'>" &
+			            FORMAT(DIVIDE([Rec], TotalNac), "0.00%") &
+			            "</span></div>",
+			        "",
+			        [Rec], DESC
+			    )
+			VAR Outras_Html =
+			    IF(
+			        NOut > 0,
+			        "<div class='row sub'><span class='rk'></span><span class='nm'>Outras categorias (" &
+			        NOut & ")</span><div class='bar'></div><span class='vl'>R$ " &
+			        FORMAT(Outras, "#,##0") &
+			        "</span><span class='pc'>" &
+			        FORMAT(DIVIDE(Outras, TotalNac), "0.00%") &
+			        "</span></div>",
+			        ""
+			    )
+			VAR Sem_Html =
+			    IF(
+			        SemCat > 0,
+			        "<div class='row sub'><span class='rk'></span><span class='nm'>Sem categoria</span><div class='bar'></div><span class='vl'>R$ " &
+			        FORMAT(SemCat, "#,##0") &
+			        "</span><span class='pc'>" &
+			        FORMAT(DIVIDE(SemCat, TotalNac), "0.00%") &
+			        "</span></div>",
+			        ""
+			    )
+			VAR Css =
+			    "<style>html,body{height:100%;width:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#f2f7ff}"
+			    & ".panel{box-sizing:border-box;width:100%;height:100%;min-width:0;padding:14px 18px;border-radius:14px;background:rgba(255,255,255,0.06);border:1px solid rgba(120,200,255,0.20);box-shadow:0 6px 24px rgba(0,0,0,0.35);display:flex;flex-direction:column;animation:fadeUp .6s ease both}"
+			    & ".t{font-size:14px;font-weight:600;color:#f2f7ff}.s{font-size:12px;color:#9fb3d1;margin-top:2px}"
+			    & ".list{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;margin-top:10px;gap:5px}"
+			    & ".row{display:grid;grid-template-columns:22px minmax(90px,170px) 1fr 110px 62px;align-items:center;gap:10px;font-size:12px;min-height:14px}"
+			    & ".rk{color:#7f93b3;text-align:right}"
+			    & ".nm{color:#f2f7ff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+			    & ".bar{height:8px;border-radius:6px;background:rgba(30,144,255,0.14);overflow:hidden}"
+			    & ".fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#1e90ff,#4aa8ff)}"
+			    & ".top .fill{background:linear-gradient(90deg,#1e90ff,#b6ff3b)}.top .nm{color:#b6ff3b}"
+			    & ".vl{text-align:right;white-space:nowrap;color:#f2f7ff;font-variant-numeric:tabular-nums}"
+			    & ".pc{text-align:right;color:#9fb3d1;white-space:nowrap}"
+			    & ".sub .nm{color:#9fb3d1;font-weight:400}.sub .vl{color:#9fb3d1}"
+			    & "@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}</style>"
+			VAR Hd =
+			    "<div class='t'>Receita por categoria</div><div class='s'>" &
+			    IF(NTot > 10, "Top 10 de " & NTot & " categorias", NTot & " categorias") &
+			    " · participação na receita total</div>"
+			RETURN
+			    IF(
+			        NTot = 0,
+			        Css & "<div class='panel'><div class='t'>Sem receita no período selecionado</div></div>",
+			        Css & "<div class='panel'>" & Hd &
+			        "<div class='list'>" & Linhas & Outras_Html & Sem_Html &
+			        "</div></div>"
+			    )
+			
+			```
+		displayFolder: Visuais HTML
+		lineageTag: a3647cc4-149d-4da9-be6c-47f34907285f
+
+	/// Participação da Receita Total no total nacional. Denominador remove filtros de d_state e d_product, mantendo demais filtros (data, status, etc.). Serve para gráficos por estado ou por categoria.
+	measure 'Participação na Receita' = DIVIDE([Receita Total], CALCULATE([Receita Total], REMOVEFILTERS(d_state), REMOVEFILTERS(d_product)))
+		formatString: 0.00%
+		displayFolder: Comerciais
+		lineageTag: 140d85d8-9c87-4cd7-a5e2-1db168d01416
+
+	/// Pedidos distintos com status delivered (compras concluídas).
+	measure 'Pedidos Concluídos' = CALCULATE(DISTINCTCOUNT(f_base[Order_Id]), f_base[Order_Status] = "delivered")
+		formatString: #,##0
+		displayFolder: Retenção
+		lineageTag: a5d152b6-5bb5-4234-9171-759bf13ec21b
+
+	/// Clientes distintos (Customer_Unique_Id) com ao menos um pedido delivered.
+	measure 'Clientes Únicos' = CALCULATE(DISTINCTCOUNT(f_base[Customer_Unique_Id]), f_base[Order_Status] = "delivered")
+		formatString: #,##0
+		displayFolder: Retenção
+		lineageTag: ebd3e311-442a-4f9f-bd14-424c1265d511
+
+	/// Clientes com dois ou mais pedidos delivered no contexto atual.
+	measure 'Clientes Recorrentes' = COUNTROWS(FILTER(SUMMARIZE(FILTER(f_base, f_base[Order_Status] = "delivered"), f_base[Customer_Unique_Id], "Pedidos", DISTINCTCOUNT(f_base[Order_Id])), [Pedidos] >= 2))
+		formatString: #,##0
+		displayFolder: Retenção
+		lineageTag: 57043a32-939d-450d-b7b0-cc6338ac7f0b
+
+	/// Clientes Recorrentes / Clientes Únicos.
+	measure 'Taxa de Recompra' = DIVIDE([Clientes Recorrentes], [Clientes Únicos])
+		formatString: 0.00%
+		displayFolder: Retenção
+		lineageTag: e4d345f8-e988-423a-8ca8-64aa591a5d08
+
+	/// Pedidos concluídos / Clientes Únicos.
+	measure 'Média de Pedidos por Cliente' = DIVIDE([Pedidos Concluídos], [Clientes Únicos])
+		formatString: 0.00
+		displayFolder: Retenção
+		lineageTag: 80277fe6-5b30-404b-8ba4-5614d12d61c8
+
+	/// Receita de produtos (Price) de clientes com 2 ou mais pedidos delivered. Preserva o contexto de filtros.
+	measure 'Receita Clientes Recorrentes' = CALCULATE([Receita Total], f_base[Order_Status] = "delivered", FILTER(VALUES(f_base[Customer_Unique_Id]), CALCULATE(DISTINCTCOUNT(f_base[Order_Id]), f_base[Order_Status] = "delivered") >= 2))
+		formatString: "R$" #,##0.00
+		displayFolder: Retenção
+		lineageTag: 13b827a9-fb14-4118-9173-99c7bd12c206
+
+	/// Receita de produtos de clientes com exatamente 1 pedido delivered no contexto atual. Quem comprou uma vez no período selecionado, sem considerar compras fora dele.
+	measure 'Receita Clientes Novos' = CALCULATE([Receita Total], f_base[Order_Status] = "delivered", FILTER(VALUES(f_base[Customer_Unique_Id]), CALCULATE(DISTINCTCOUNT(f_base[Order_Id]), f_base[Order_Status] = "delivered") = 1))
+		formatString: "R$" #,##0.00
+		displayFolder: Retenção
+		lineageTag: d90be910-9735-45f5-b208-5ae297be93ff
+
+	/// Receita Clientes Recorrentes / receita delivered total.
+	measure 'Participação Receita Recorrentes' = DIVIDE([Receita Clientes Recorrentes], CALCULATE([Receita Total], f_base[Order_Status] = "delivered"))
+		formatString: 0.00%
+		displayFolder: Retenção
+		lineageTag: f649d6d8-aac7-4323-b59a-2ea129459c6d
+
+	/// Dias médios entre a primeira e a segunda data de compra distinta, por cliente recorrente. Clientes cujos pedidos têm o mesmo timestamp (sem segunda data) são excluídos da média, não contados como zero.
+	measure 'Tempo Médio entre Compras' =
+			VAR Base = FILTER(SUMMARIZE(FILTER(f_base, f_base[Order_Status] = "delivered"), f_base[Customer_Unique_Id], "Pedidos", DISTINCTCOUNT(f_base[Order_Id])), [Pedidos] >= 2)
+			VAR Gaps = ADDCOLUMNS(Base, "Gap", VAR cid = [Customer_Unique_Id] VAR Pri = CALCULATE(MIN(f_base[Order_Purchase_Timestamp]), f_base[Order_Status] = "delivered", f_base[Customer_Unique_Id] = cid) VAR Seg = CALCULATE(MIN(f_base[Order_Purchase_Timestamp]), f_base[Order_Status] = "delivered", f_base[Customer_Unique_Id] = cid, f_base[Order_Purchase_Timestamp] > Pri) RETURN IF(NOT ISBLANK(Seg), Seg - Pri))
+			RETURN AVERAGEX(FILTER(Gaps, NOT ISBLANK([Gap])), [Gap])
+		formatString: #,##0.00 "dias"
+		displayFolder: Retenção
+		lineageTag: 9fa2ad7e-2380-4825-a430-fa06bf6159cb
+
+	/// HTML da aba Comercial: 5 KPIs (Receita com Frete, Frete Total, Receita Total, Ticket Médio, Total de Itens Vendidos) e rankings top 10 de estados por receita e por pedidos. Usa medidas existentes e f_base. Para o visual HTML Content.
+	measure 'HTML Comercial' =
+			VAR css = "<style>html,body{margin:0;height:100%;background:#080D18;color:#F8FAFC;font-family:'Segoe UI',Arial,sans-serif;overflow:hidden}"
+			    & ".page{box-sizing:border-box;height:100%;padding:16px 20px;display:flex;flex-direction:column;gap:12px}"
+			    & ".hd h1{margin:0;font-size:18px;letter-spacing:.12em;font-weight:700}"
+			    & ".kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}"
+			    & ".card{background:#17243A;border:1px solid #34445D;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;min-width:0}"
+			    & ".ic{width:30px;height:30px;flex:0 0 30px;border-radius:8px;background:#111C2E;display:flex;align-items:center;justify-content:center}"
+			    & ".lb{font-size:12px;color:#A7B4C8}.v{font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+			    & ".graf{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:0}"
+			    & ".panel{background:#111C2E;border:1px solid #34445D;border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;min-height:0}"
+			    & ".panel h2{margin:0 0 8px;font-size:14px;font-weight:600}"
+			    & ".list{display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0}"
+			    & ".row{display:grid;grid-template-columns:34px 1fr 124px;align-items:center;gap:10px;font-size:12px}"
+			    & ".nm{font-weight:600}.bar{height:9px;background:#26364D;border-radius:5px;overflow:hidden}"
+			    & ".bar i{display:block;height:100%;background:#168BFF;border-radius:5px}.b2 i{background:#38BDF8}"
+			    & ".vl{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}</style>"
+			VAR TotalNac = CALCULATE([Receita Total], REMOVEFILTERS(f_base[Customer_State]))
+			VAR PedNac = CALCULATE([Total de Pedidos], REMOVEFILTERS(f_base[Customer_State]))
+			VAR Est = SUMMARIZE(f_base, f_base[Customer_State], "Rec", [Receita Total], "Ped", [Total de Pedidos])
+			VAR TopR = TOPN(10, Est, [Rec], DESC)
+			VAR TopP = TOPN(10, Est, [Ped], DESC)
+			VAR MaxR = MAX(1, MAXX(TopR, [Rec]))
+			VAR MaxP = MAX(1, MAXX(TopP, [Ped]))
+			VAR LinR = CONCATENATEX(TopR,
+			    "<div class='row'><span class='nm'>" & [Customer_State] & "</span><div class='bar'><i style='width:" & ROUND(DIVIDE([Rec], MaxR) * 100, 0) & "%'></i></div><span class='vl' title='" & FORMAT(DIVIDE([Rec], TotalNac), "0.00%") & " da receita'>R$ " & FORMAT([Rec], "#,##0") & "</span></div>",
+			    "", [Rec], DESC)
+			VAR LinP = CONCATENATEX(TopP,
+			    "<div class='row'><span class='nm'>" & [Customer_State] & "</span><div class='bar b2'><i style='width:" & ROUND(DIVIDE([Ped], MaxP) * 100, 0) & "%'></i></div><span class='vl' title='" & FORMAT(DIVIDE([Ped], PedNac), "0.00%") & " dos pedidos'>" & FORMAT([Ped], "#,##0") & "</span></div>",
+			    "", [Ped], DESC)
+			VAR K1 = "<div class='card'><div class='ic'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#168BFF' stroke-width='2'><path d='M4 19V9M10 19V5M16 19v-7M22 19H2'/></svg></div><div><div class='lb'>Receita Total com Frete</div><div class='v'>R$ " & FORMAT(COALESCE([Receita com Frete], 0), "#,##0.00") & "</div></div></div>"
+			VAR K2 = "<div class='card'><div class='ic'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#168BFF' stroke-width='2'><path d='M3 7h11v9H3zM14 10h4l3 3v3h-7z'/><circle cx='7' cy='18' r='1.5'/><circle cx='17' cy='18' r='1.5'/></svg></div><div><div class='lb'>Frete Total</div><div class='v'>R$ " & FORMAT(COALESCE([Frete Total], 0), "#,##0.00") & "</div></div></div>"
+			VAR K3 = "<div class='card'><div class='ic'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#168BFF' stroke-width='2'><path d='M6 3h12v18l-3-2-3 2-3-2-3 2z'/></svg></div><div><div class='lb'>Receita Total</div><div class='v'>R$ " & FORMAT(COALESCE([Receita Total], 0), "#,##0.00") & "</div></div></div>"
+			VAR K4 = "<div class='card'><div class='ic'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#168BFF' stroke-width='2'><path d='M3 12V4h8l10 10-8 8z'/><circle cx='7.5' cy='7.5' r='1.5'/></svg></div><div><div class='lb'>Ticket Médio</div><div class='v'>R$ " & FORMAT(COALESCE([Ticket Médio], 0), "#,##0.00") & "</div></div></div>"
+			VAR K5 = "<div class='card'><div class='ic'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#168BFF' stroke-width='2'><path d='M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10'/></svg></div><div><div class='lb'>Total de Itens Vendidos</div><div class='v'>" & FORMAT(COALESCE([Total de Itens Vendidos], 0), "#,##0") & "</div></div></div>"
+			RETURN
+			    css
+			    & "<div class='page'><div class='hd'><h1>COMERCIAL</h1></div><div class='kpis'>"
+			    & K1 & K2 & K3 & K4 & K5
+			    & "</div><div class='graf'>"
+			    & "<div class='panel'><h2>Receita por Estado</h2><div class='list'>" & LinR & "</div></div>"
+			    & "<div class='panel'><h2>Pedidos por Estado</h2><div class='list'>" & LinP & "</div></div>"
+			    & "</div></div>"
+		displayFolder: Visuais HTML Comercial
+		lineageTag: 0c8201f8-56e3-4084-8339-a50009df108d
+
+	/// Card HTML da Receita com Frete (valor de Receita com Frete, sem frete separado). Para visual HTML Content. Usa a medida existente Receita com Frete sobre f_base.
+	measure 'Card Receita com Frete' =
+			VAR v = COALESCE([Receita com Frete], 0)
+			RETURN
+			"<style>html,body{margin:0;height:100%;background:#080D18;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#F8FAFC}"
+			& ".card{box-sizing:border-box;height:100%;padding:18px 20px;background:#17243A;border:1px solid #34445D;border-radius:14px;display:flex;flex-direction:column;justify-content:space-between}"
+			& ".top{display:flex;justify-content:space-between;align-items:center}"
+			& ".lb{font-size:13px;font-weight:600;color:#A7B4C8}"
+			& ".ic{width:34px;height:34px;border-radius:10px;background:#111C2E;border:1px solid #34445D;display:flex;align-items:center;justify-content:center}"
+			& ".v{font-size:28px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+			& ".acc{width:48px;height:3px;border-radius:3px;background:#168BFF}</style>"
+			& "<div class='card'><div class='top'><span class='lb'>Receita Total com Frete</span>"
+			& "<span class='ic'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#38BDF8' stroke-width='2'><path d='M4 19V9M10 19V5M16 19v-7M22 19H2'/></svg></span></div>"
+			& "<div class='v'>R$ " & FORMAT(v, "#,##0.00") & "</div>"
+			& "<div class='acc'></div></div>"
+		displayFolder: Visuais HTML Comercial
+		lineageTag: 1a9468cd-93d9-45cc-8194-b0f4f5719e3e
+
+	/// HTML do card Receita Total com Frete (medida existente Receita com Frete, sobre f_base). Padrão HTML Cartões: css, variáveis, RETURN. Fundo externo transparente; card #17243A.
+	measure 'HTML Receita com Frete' =
+			VAR css = "<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#F8FAFC}"
+			& ".card{box-sizing:border-box;height:100%;padding:16px 20px;background:#17243A;border:1px solid #34445D;border-radius:14px;display:flex;flex-direction:column;justify-content:space-between}"
+			& ".top{display:flex;justify-content:space-between;align-items:center;gap:10px}"
+			& ".lb{font-size:13px;font-weight:600;color:#A7B4C8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+			& ".ic{flex:0 0 32px;width:32px;height:32px;border-radius:10px;background:#111C2E;border:1px solid #34445D;display:flex;align-items:center;justify-content:center}"
+			& ".v{font-size:28px;font-weight:700;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+			& ".acc{width:44px;height:3px;border-radius:3px;background:#168BFF}</style>"
+			VAR Valor = COALESCE([Receita com Frete], 0)
+			VAR Icone = "<svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#38BDF8' stroke-width='2'><path d='M4 19V9M10 19V5M16 19v-7M22 19H2'/></svg>"
+			VAR Card = "<div class='card'><div class='top'><span class='lb'>Receita Total com Frete</span><span class='ic'>" & Icone & "</span></div><div class='v'>R$ " & FORMAT(Valor, "#,##0.00") & "</div><div class='acc'></div></div>"
+			RETURN css & Card
+		displayFolder: Visuais HTML Comercial
+		lineageTag: 10ce3edc-33b4-478f-ab23-6f34ce3ace05
+
+	/// Faixa de 6 cards KPI da aba Comercial com variação vs período anterior, valores ajustados à largura do card (fonte responsiva via container query, sem corte). Fundo externo transparente.
+	measure 'HTML KPIs Comercial' =
+			VAR css = "<style>html,body{height:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#F8FAFC}"
+			& ".strip{display:flex;gap:10px;height:100%;box-sizing:border-box;padding:8px}"
+			& ".card{container-type:inline-size;position:relative;flex:1 1 0;min-width:0;overflow:hidden;border-radius:14px;padding:14px 14px;background:#17243A;border:1px solid #34445D;display:flex;flex-direction:column;justify-content:space-between}"
+			& ".accent{width:36px;height:3px;border-radius:2px;margin-bottom:8px;background:#168BFF}"
+			& ".label{font-size:12px;line-height:1.3;letter-spacing:.04em;text-transform:uppercase;color:#A7B4C8}"
+			& ".value{font-size:clamp(15px,10cqw,24px);font-weight:700;margin-top:6px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:clip;color:#F8FAFC}"
+			& ".delta{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px;margin-top:8px;font-size:12px;font-weight:600}"
+			& ".good{color:#b6ff3b}.bad{color:#ff4d6d}.neu{color:#A7B4C8}"
+			& ".vs{font-size:12px;font-weight:400;color:#7f93b3}</style>"
+			VAR VRecF = [Variação Receita com Frete]
+			VAR VRec = [Variação Receita]
+			VAR VFre = [Variação Frete]
+			VAR VTkt = [Variação Ticket Médio]
+			VAR VItn = [Variação Total de Itens Vendidos]
+			VAR DNone = "<div class='delta neu'>Comparação indisponível</div>"
+			VAR DRecF = IF(ISBLANK(VRecF), DNone, "<div class='delta " & IF(VRecF > 0, "good", IF(VRecF < 0, "bad", "neu")) & "'>" & IF(VRecF > 0, "&#9650;", IF(VRecF < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS(VRecF), "0.00%") & "<span class='vs'>vs. período anterior</span></div>")
+			VAR DRec = IF(ISBLANK(VRec), DNone, "<div class='delta " & IF(VRec > 0, "good", IF(VRec < 0, "bad", "neu")) & "'>" & IF(VRec > 0, "&#9650;", IF(VRec < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS(VRec), "0.00%") & "<span class='vs'>vs. período anterior</span></div>")
+			VAR DFre = IF(ISBLANK(VFre), DNone, "<div class='delta " & IF(VFre > 0, "bad", IF(VFre < 0, "good", "neu")) & "'>" & IF(VFre > 0, "&#9650;", IF(VFre < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS(VFre), "0.00%") & "<span class='vs'>vs. período anterior</span></div>")
+			VAR DTkt = IF(ISBLANK(VTkt), DNone, "<div class='delta " & IF(VTkt > 0, "good", IF(VTkt < 0, "bad", "neu")) & "'>" & IF(VTkt > 0, "&#9650;", IF(VTkt < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS(VTkt), "0.00%") & "<span class='vs'>vs. período anterior</span></div>")
+			VAR DItn = IF(ISBLANK(VItn), DNone, "<div class='delta " & IF(VItn > 0, "good", IF(VItn < 0, "bad", "neu")) & "'>" & IF(VItn > 0, "&#9650;", IF(VItn < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS(VItn), "0.00%") & "<span class='vs'>vs. período anterior</span></div>")
+			VAR C1 = "<div class='card'><div><div class='accent'></div><div class='label'>Receita Total com Frete</div></div><div class='value'>" & IF(ISBLANK([Receita com Frete]), "-", "R$ " & FORMAT([Receita com Frete], "#,##0.00")) & "</div>" & DRecF & "</div>"
+			VAR C2 = "<div class='card'><div><div class='accent'></div><div class='label'>Frete Total</div></div><div class='value'>" & IF(ISBLANK([Frete Total]), "-", "R$ " & FORMAT([Frete Total], "#,##0.00")) & "</div>" & DFre & "</div>"
+			VAR C3 = "<div class='card'><div><div class='accent'></div><div class='label'>Receita Total</div></div><div class='value'>" & IF(ISBLANK([Receita Total]), "-", "R$ " & FORMAT([Receita Total], "#,##0.00")) & "</div>" & DRec & "</div>"
+			VAR C4 = "<div class='card'><div><div class='accent'></div><div class='label'>Ticket Médio</div></div><div class='value'>" & IF(ISBLANK([Ticket Médio]), "-", "R$ " & FORMAT([Ticket Médio], "#,##0.00")) & "</div>" & DTkt & "</div>"
+			VAR C5 = "<div class='card'><div><div class='accent'></div><div class='label'>Total de Itens Vendidos</div></div><div class='value'>" & IF(ISBLANK([Total de Itens Vendidos]), "-", FORMAT([Total de Itens Vendidos], "#,##0")) & "</div>" & DItn & "</div>"
+			VAR C6 = "<div class='card'><div><div class='accent'></div><div class='label'>Taxa de Recompra no Mês</div></div><div class='value'>" & IF(ISBLANK([Taxa de Recompra no Mês]), "-", FORMAT([Taxa de Recompra no Mês], "0.00%")) & "</div>" & DNone & "</div>"
+			RETURN css & "<div class='strip'>" & C1 & C2 & C3 & C4 & C5 & C6 & "</div>"
+		displayFolder: Visuais HTML Comercial
+		lineageTag: 8ca5d6e2-abac-4a6a-b60d-74e96c9a79ef
+
+	/// Gráfico HTML: Top 10 estados por Receita com Frete (f_base). Denominador = receita com frete de todos os estados no contexto filtrado (REMOVEFILTERS Customer_State). Respeita segmentações.
+	measure 'HTML Gráfico Receita por Estado' =
+			VAR css = "<style>html,body{height:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#F1F5F9}"
+			& ".panel{box-sizing:border-box;height:100%;padding:14px 18px;background:#111C2E;border:1px solid #34445D;border-radius:14px;display:flex;flex-direction:column}"
+			& ".t{font-size:14px;font-weight:600;margin:0 0 10px}"
+			& ".list{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0}"
+			& ".row{display:grid;grid-template-columns:30px 1fr 190px;gap:10px;align-items:center;font-size:12px}"
+			& ".uf{font-weight:600;color:#F1F5F9}"
+			& ".bar{height:10px;background:#17243A;border-radius:6px;overflow:hidden}"
+			& ".bar i{display:block;height:100%;border-radius:6px;background:#168BFF}"
+			& ".vl{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#F1F5F9}"
+			& ".pc{color:#94A3B8}</style>"
+			VAR TotalNac = CALCULATE([Receita com Frete], REMOVEFILTERS(f_base[Customer_State]))
+			VAR Est = SUMMARIZE(f_base, f_base[Customer_State], "Val", [Receita com Frete])
+			VAR TopT = TOPN(10, FILTER(Est, NOT ISBLANK([Val]) && [Val] > 0), [Val], DESC)
+			VAR MaxV = MAX(1, MAXX(TopT, [Val]))
+			VAR Linhas = CONCATENATEX(TopT, "<div class='row'><span class='uf'>" & [Customer_State] & "</span><div class='bar'><i style='width:" & ROUND(DIVIDE([Val], MaxV) * 100, 0) & "%'></i></div><span class='vl'>R$ " & FORMAT([Val], "#,##0.00") & " <span class='pc'>(" & FORMAT(DIVIDE([Val], TotalNac), "0.00%") & ")</span></span></div>", "", [Val], DESC)
+			VAR Painel = "<div class='panel'><div class='t'>Receita por Estado</div><div class='list'>" & Linhas & "</div></div>"
+			RETURN css & IF(ISBLANK(TotalNac) || TotalNac = 0, "<div class='panel'><div class='t'>Receita por Estado</div>Sem dados no contexto atual</div>", Painel)
+		displayFolder: Visuais HTML Comercial
+		lineageTag: 3e71fbca-d0c4-4943-8028-fbf5962d72c9
+
+	/// Gráfico HTML: Top 10 estados por Total de Pedidos (DISTINCTCOUNT Order_Id, via medida existente). Denominador = pedidos de todos os estados no contexto filtrado. Respeita segmentações.
+	measure 'HTML Gráfico Pedidos por Estado' =
+			VAR css = "<style>html,body{height:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#F1F5F9}"
+			& ".panel{box-sizing:border-box;height:100%;padding:14px 18px;background:#111C2E;border:1px solid #34445D;border-radius:14px;display:flex;flex-direction:column}"
+			& ".t{font-size:14px;font-weight:600;margin:0 0 10px}"
+			& ".list{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0}"
+			& ".row{display:grid;grid-template-columns:30px 1fr 190px;gap:10px;align-items:center;font-size:12px}"
+			& ".uf{font-weight:600;color:#F1F5F9}"
+			& ".bar{height:10px;background:#17243A;border-radius:6px;overflow:hidden}"
+			& ".bar i{display:block;height:100%;border-radius:6px;background:#38BDF8}"
+			& ".vl{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#F1F5F9}"
+			& ".pc{color:#94A3B8}</style>"
+			VAR PedNac = CALCULATE([Total de Pedidos], REMOVEFILTERS(f_base[Customer_State]))
+			VAR Est = SUMMARIZE(f_base, f_base[Customer_State], "Val", [Total de Pedidos])
+			VAR TopT = TOPN(10, FILTER(Est, NOT ISBLANK([Val]) && [Val] > 0), [Val], DESC)
+			VAR MaxV = MAX(1, MAXX(TopT, [Val]))
+			VAR Linhas = CONCATENATEX(TopT, "<div class='row'><span class='uf'>" & [Customer_State] & "</span><div class='bar'><i style='width:" & ROUND(DIVIDE([Val], MaxV) * 100, 0) & "%'></i></div><span class='vl'>" & FORMAT([Val], "#,##0") & " <span class='pc'>(" & FORMAT(DIVIDE([Val], PedNac), "0.00%") & ")</span></span></div>", "", [Val], DESC)
+			VAR Painel = "<div class='panel'><div class='t'>Pedidos por Estado</div><div class='list'>" & Linhas & "</div></div>"
+			RETURN css & IF(ISBLANK(PedNac) || PedNac = 0, "<div class='panel'><div class='t'>Pedidos por Estado</div>Sem dados no contexto atual</div>", Painel)
+		displayFolder: Visuais HTML Comercial
+		lineageTag: 3730f4e5-8c09-4e7b-981f-728296bb2064
+
+	/// Receita com Frete no período imediatamente anterior de mesma duração. Mesma lógica de validade de Receita Total Anterior.
+	measure 'Receita com Frete Anterior' =
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR Valido = ISFILTERED(d_calendario) && (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			RETURN IF(Valido, CALCULATE([Receita com Frete], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK())
+		displayFolder: Comparação temporal
+		lineageTag: 5620da9c-8b88-44fa-bc57-a1a2c2574e7b
+
+	/// Variação % da Receita com Frete vs período anterior. Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior (fixo).
+	measure 'Variação Receita com Frete' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR Atual = IF(Filtrado, [Receita com Frete], CALCULATE([Receita com Frete], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, [Receita com Frete Anterior], CALCULATE([Receita com Frete], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: Comparação temporal
+		lineageTag: c7311530-ed0c-420f-b9c5-d2ce481a0400
+
+	/// Total de Itens Vendidos (linhas de item) no período imediatamente anterior de mesma duração. Mesma lógica de validade.
+	measure 'Total de Itens Vendidos Anterior' =
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR Valido = ISFILTERED(d_calendario) && (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			RETURN IF(Valido, CALCULATE([Total de Itens Vendidos], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK())
+		formatString: #,##0
+		displayFolder: Comparação temporal
+		lineageTag: 79fece69-f3c2-4958-aae2-5d73e9c4f76b
+
+	/// Variação % do Total de Itens Vendidos vs período anterior. Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior (fixo).
+	measure 'Variação Total de Itens Vendidos' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR Atual = IF(Filtrado, [Total de Itens Vendidos], CALCULATE([Total de Itens Vendidos], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, [Total de Itens Vendidos Anterior], CALCULATE([Total de Itens Vendidos], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: Comparação temporal
+		lineageTag: 89363e47-a5aa-4b09-820e-313fe561b3b8
+
+	/// Clientes que recompraram no período selecionado: clientes com pedido entregue no período e pedido entregue anterior ao início do período (histórico completo, ignorando filtros de estado/categoria para o passado). Denominador = clientes distintos com pedido entregue no período. BLANK sem filtro de data.
+	measure 'Taxa de Recompra no Mês' =
+			VAR Inicio = MIN(d_calendario[Date])
+			VAR Atuais = CALCULATETABLE(VALUES(f_base[Customer_Unique_Id]), f_base[Order_Status] = "delivered")
+			VAR Anteriores = CALCULATETABLE(VALUES(f_base[Customer_Unique_Id]), REMOVEFILTERS(f_base), f_base[Order_Status] = "delivered", f_base[Order_Purchase_Timestamp] < Inicio)
+			VAR Ativos = COUNTROWS(Atuais)
+			VAR Recompra = COUNTROWS(INTERSECT(Atuais, Anteriores))
+			RETURN IF(ISFILTERED(d_calendario) && Ativos > 0, DIVIDE(Recompra, Ativos), BLANK())
+		formatString: 0.00%
+		displayFolder: Retenção
+		lineageTag: 739ad2d3-a635-4edb-aad9-8286ed5c0eee
+
+	/// Matriz HTML: quantidade de itens vendidos (medida existente Total de Itens Vendidos) por Product_Category_Name (linhas, ordenadas pelo total decrescente) e mês (colunas JAN a DEZ, ordem numérica), com totais por categoria, totais mensais e total geral. Respeita filtros e segmentações. Rolagem vertical e horizontal dentro do quadro, cabeçalho e coluna de categoria fixos.
+	measure 'HTML Matriz Itens por Categoria e Mês' =
+			VAR css = "<style>html,body{height:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#F1F5F9}"
+			& ".wrap{box-sizing:border-box;height:100%;overflow:auto;background:#111C2E;border:1px solid #34445D;border-radius:12px}"
+			& "table{border-collapse:separate;border-spacing:0;font-size:12px}"
+			& "th,td{padding:6px 8px;border-bottom:1px solid #26364D;border-right:1px solid #1B2A42;white-space:nowrap}"
+			& "thead th{position:sticky;top:0;z-index:2;background:#5B6473;color:#F1F5F9;text-align:center;font-weight:600}"
+			& "th.cat,td.cat{position:sticky;left:0;z-index:1;background:#111C2E;text-align:left;font-weight:600;min-width:170px}"
+			& "thead th.cat{z-index:3;background:#5B6473}"
+			& "td.num{text-align:right;font-variant-numeric:tabular-nums;color:#CBD5E1}"
+			& "td.tot{background:#17243A;color:#F1F5F9;font-weight:700;text-align:right}"
+			& "tr.total td{font-weight:700;background:#17243A;border-top:1px solid #34445D}"
+			& "tr.total td.cat{background:#17243A}</style>"
+			VAR Base = SUMMARIZE(f_base, f_base[Product_Category_Name], d_calendario[Mes], "Qtd", [Total de Itens Vendidos])
+			VAR Cats = SUMMARIZE(f_base, f_base[Product_Category_Name], "Tot", [Total de Itens Vendidos])
+			VAR Cab = "<thead><tr><th class='cat'>Categoria</th>" & CONCATENATEX(GENERATESERIES(1, 12), "<th>" & MID("JANFEVMARABRMAIJUNJULAGOSETOUTNOVDEZ", ([Value] - 1) * 3 + 1, 3) & "</th>", "", [Value], ASC) & "<th>Total</th></tr></thead>"
+			VAR Linhas = CONCATENATEX(Cats,
+			    VAR c = [Product_Category_Name]
+			    VAR tc = [Tot]
+			    VAR Celulas = CONCATENATEX(GENERATESERIES(1, 12),
+			        VAR m = [Value]
+			        VAR q = SUMX(FILTER(Base, [Product_Category_Name] = c && [Mes] = m), [Qtd])
+			        RETURN "<td class='num'>" & IF(q = 0, "–", FORMAT(q, "#,##0")) & "</td>", "", [Value], ASC)
+			    RETURN "<tr><td class='cat'>" & IF(ISBLANK(c), "(Em branco)", SUBSTITUTE(c, "_", " ")) & "</td>" & Celulas & "<td class='tot'>" & FORMAT(tc, "#,##0") & "</td></tr>",
+			    "", [Tot], DESC)
+			VAR TotMes = CONCATENATEX(GENERATESERIES(1, 12),
+			    VAR m = [Value]
+			    VAR q = SUMX(FILTER(Base, [Mes] = m), [Qtd])
+			    RETURN "<td class='num'>" & IF(q = 0, "–", FORMAT(q, "#,##0")) & "</td>", "", [Value], ASC)
+			VAR Geral = SUMX(Base, [Qtd])
+			VAR Rodape = "<tr class='total'><td class='cat'>Total geral</td>" & TotMes & "<td class='tot'>" & FORMAT(Geral, "#,##0") & "</td></tr>"
+			RETURN css & "<div class='wrap'><table>" & Cab & "<tbody>" & Linhas & Rodape & "</tbody></table></div>"
+		displayFolder: Visuais HTML Comercial
+		lineageTag: e7115df6-8d00-4945-8021-9e7f19655985
+
+	/// SLA: pedidos distintos com status Delivered e data de entrega ao cliente preenchida (base elígel do SLA). Comparação por dia (Data_* sem hora).
+	measure 'SLA Entregas Realizadas' = CALCULATE(DISTINCTCOUNT(f_base[Order_Id]), FILTER(f_base, f_base[Order_Status] = "delivered" && NOT ISBLANK(f_base[Data_Entrega_Cliente])))
+		formatString: #,##0
+		displayFolder: SLA Logística
+		lineageTag: 550889ea-05b5-4301-ba72-d5716811c4fa
+
+	/// SLA: pedidos entregues (Delivered) com Data_Entrega_Cliente <= Data_Entrega_Estimada.
+	measure 'SLA Entregas Dentro do Prazo' = CALCULATE(DISTINCTCOUNT(f_base[Order_Id]), FILTER(f_base, f_base[Order_Status] = "delivered" && NOT ISBLANK(f_base[Data_Entrega_Cliente]) && f_base[Data_Entrega_Cliente] <= f_base[Data_Entrega_Estimada]))
+		formatString: #,##0
+		displayFolder: SLA Logística
+		lineageTag: 5b08b3de-7236-487f-9304-2845e437eb78
+
+	/// SLA: pedidos entregues (Delivered) com Data_Entrega_Cliente > Data_Entrega_Estimada.
+	measure 'SLA Entregas Fora do Prazo' = CALCULATE(DISTINCTCOUNT(f_base[Order_Id]), FILTER(f_base, f_base[Order_Status] = "delivered" && NOT ISBLANK(f_base[Data_Entrega_Cliente]) && f_base[Data_Entrega_Cliente] > f_base[Data_Entrega_Estimada]))
+		formatString: #,##0
+		displayFolder: SLA Logística
+		lineageTag: 0d40007c-640e-4e4c-a142-aca3b330acd7
+
+	/// SLA: Entregas Dentro do Prazo / SLA Entregas Realizadas (denominador = entregas elegíveis).
+	measure 'SLA Percentual de Cumprimento' = DIVIDE([SLA Entregas Dentro do Prazo], [SLA Entregas Realizadas])
+		formatString: 0.0%
+		displayFolder: SLA Logística
+		lineageTag: 3338e9e9-60c6-4cd1-b276-7ba7a6c9f139
+
+		annotation PBI_FormatHint = {"isCustom":true}
+
+	/// SLA: média de dias de atraso por pedido entregue fora do prazo (dias por ddia, sem hora). Cada pedido conta uma vez, não por item.
+	measure 'SLA Média de Dias de Atraso' =
+			VAR Atrasos = SUMMARIZE(FILTER(f_base, f_base[Order_Status] = "delivered" && NOT ISBLANK(f_base[Data_Entrega_Cliente]) && f_base[Data_Entrega_Cliente] > f_base[Data_Entrega_Estimada]), f_base[Order_Id], "Dias", MIN(f_base[Data_Entrega_Cliente]) - MIN(f_base[Data_Entrega_Estimada]))
+			RETURN AVERAGEX(Atrasos, [Dias])
+		formatString: #,##0.00 "dias"
+		displayFolder: SLA Logística
+		lineageTag: b5b1de59-e660-4c25-abbd-033fb315a096
+
+	/// Faixa principal de KPIs de SLA da Visão Logística: Cumprimento do SLA (com variação), Fora do Prazo % (com variação invertida), Entregas Realizadas, Dentro do Prazo, Fora do Prazo e Média de Dias de Atraso. Fundo externo transparente.
+	measure 'HTML KPIs Logística' =
+			VAR css = "<style>html,body{height:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#F8FAFC}"
+			& ".strip{display:flex;gap:10px;height:100%;box-sizing:border-box;padding:8px}"
+			& ".card{container-type:inline-size;position:relative;flex:1 1 0;min-width:0;overflow:hidden;border-radius:14px;padding:14px 14px;background:#17243A;border:1px solid #34445D;display:flex;flex-direction:column;justify-content:space-between}"
+			& ".accent{width:36px;height:3px;border-radius:2px;margin-bottom:8px;background:#168BFF}"
+			& ".label{font-size:12px;line-height:1.3;letter-spacing:.04em;text-transform:uppercase;color:#A7B4C8}"
+			& ".value{font-size:clamp(15px,10cqw,24px);font-weight:700;margin-top:6px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:clip;color:#F8FAFC}"
+			& ".sub{font-size:12px;color:#7f93b3;margin-top:8px}"
+			& ".delta{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px;margin-top:8px;font-size:12px;font-weight:600}"
+			& ".good{color:#b6ff3b}.bad{color:#ff4d6d}.neu{color:#A7B4C8}"
+			& ".vs{font-size:12px;font-weight:400;color:#7f93b3}</style>"
+			VAR Rotulo = IF(ISFILTERED(d_calendario), "vs. período anterior", "vs. mês anterior")
+			VAR DNone = "<div class='delta neu'>Comparação indisponível</div>"
+			VAR DCum = IF(ISBLANK([SLA Variação Cumprimento]), DNone, "<div class='delta " & IF([SLA Variação Cumprimento] > 0, "good", IF([SLA Variação Cumprimento] < 0, "bad", "neu")) & "'>" & IF([SLA Variação Cumprimento] > 0, "&#9650;", IF([SLA Variação Cumprimento] < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS([SLA Variação Cumprimento]), "0.00%") & "<span class='vs'>" & Rotulo & "</span></div>")
+			VAR DFpc = IF(ISBLANK([SLA Variação Fora do Prazo %]), DNone, "<div class='delta " & IF([SLA Variação Fora do Prazo %] > 0, "bad", IF([SLA Variação Fora do Prazo %] < 0, "good", "neu")) & "'>" & IF([SLA Variação Fora do Prazo %] > 0, "&#9650;", IF([SLA Variação Fora do Prazo %] < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS([SLA Variação Fora do Prazo %]), "0.00%") & "<span class='vs'>" & Rotulo & "</span></div>")
+			VAR DRea = IF(ISBLANK([SLA Variação Entregas Realizadas]), DNone, "<div class='delta " & IF([SLA Variação Entregas Realizadas] > 0, "good", IF([SLA Variação Entregas Realizadas] < 0, "bad", "neu")) & "'>" & IF([SLA Variação Entregas Realizadas] > 0, "&#9650;", IF([SLA Variação Entregas Realizadas] < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS([SLA Variação Entregas Realizadas]), "0.00%") & "<span class='vs'>" & Rotulo & "</span></div>")
+			VAR DDen = IF(ISBLANK([SLA Variação Dentro do Prazo]), DNone, "<div class='delta " & IF([SLA Variação Dentro do Prazo] > 0, "good", IF([SLA Variação Dentro do Prazo] < 0, "bad", "neu")) & "'>" & IF([SLA Variação Dentro do Prazo] > 0, "&#9650;", IF([SLA Variação Dentro do Prazo] < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS([SLA Variação Dentro do Prazo]), "0.00%") & "<span class='vs'>" & Rotulo & "</span></div>")
+			VAR DFor = IF(ISBLANK([SLA Variação Fora do Prazo]), DNone, "<div class='delta " & IF([SLA Variação Fora do Prazo] > 0, "bad", IF([SLA Variação Fora do Prazo] < 0, "good", "neu")) & "'>" & IF([SLA Variação Fora do Prazo] > 0, "&#9650;", IF([SLA Variação Fora do Prazo] < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS([SLA Variação Fora do Prazo]), "0.00%") & "<span class='vs'>" & Rotulo & "</span></div>")
+			VAR DAtr = IF(ISBLANK([SLA Variação Média Dias de Atraso]), DNone, "<div class='delta " & IF([SLA Variação Média Dias de Atraso] > 0, "bad", IF([SLA Variação Média Dias de Atraso] < 0, "good", "neu")) & "'>" & IF([SLA Variação Média Dias de Atraso] > 0, "&#9650;", IF([SLA Variação Média Dias de Atraso] < 0, "&#9660;", "&#9679;")) & " " & FORMAT(ABS([SLA Variação Média Dias de Atraso]), "0.00%") & "<span class='vs'>" & Rotulo & "</span></div>")
+			VAR C1 = "<div class='card'><div><div class='accent'></div><div class='label'>Cumprimento do SLA</div></div><div><div class='value'>" & IF(ISBLANK([SLA Percentual de Cumprimento]), "-", FORMAT([SLA Percentual de Cumprimento], "0.00%")) & "</div>" & DCum & "</div></div>"
+			VAR CFP = "<div class='card'><div><div class='accent' style='background:#ff4d6d'></div><div class='label'>Fora do Prazo (%)</div></div><div><div class='value' style='color:#ff4d6d'>" & IF(ISBLANK([SLA Percentual Fora do Prazo]), "-", FORMAT([SLA Percentual Fora do Prazo], "0.00%")) & "</div>" & DFpc & "</div></div>"
+			VAR C2 = "<div class='card'><div><div class='accent'></div><div class='label'>Entregas Realizadas</div></div><div><div class='value'>" & IF(ISBLANK([SLA Entregas Realizadas]), "-", FORMAT([SLA Entregas Realizadas], "#,##0")) & "</div>" & DRea & "</div></div>"
+			VAR C3 = "<div class='card'><div><div class='accent'></div><div class='label'>Dentro do Prazo</div></div><div><div class='value'>" & IF(ISBLANK([SLA Entregas Dentro do Prazo]), "-", FORMAT([SLA Entregas Dentro do Prazo], "#,##0")) & "</div>" & DDen & "</div></div>"
+			VAR C4 = "<div class='card'><div><div class='accent'></div><div class='label'>Fora do Prazo</div></div><div><div class='value'>" & IF(ISBLANK([SLA Entregas Fora do Prazo]), "-", FORMAT([SLA Entregas Fora do Prazo], "#,##0")) & "</div>" & DFor & "</div></div>"
+			VAR C5 = "<div class='card'><div><div class='accent'></div><div class='label'>Média de Dias de Atraso</div></div><div><div class='value'>" & IF(ISBLANK([SLA Média de Dias de Atraso]), "-", FORMAT([SLA Média de Dias de Atraso], "#,##0.00") & " dias") & "</div>" & DAtr & "</div></div>"
+			RETURN css & "<div class='strip'>" & C1 & CFP & C2 & C3 & C4 & C5 & "</div>"
+		displayFolder: Visuais HTML Logística
+		lineageTag: bef6422c-e037-40a2-87f3-34aa583620e5
+
+	/// Variação % do Cumprimento do SLA (SLA Percentual de Cumprimento). Com filtro de data: período selecionado vs anterior de mesma duração (mês da compra). Sem filtro: último mês completo vs mês anterior (fixo). BLANK se algum valor estiver em branco ou o anterior for zero.
+	measure 'SLA Variação Cumprimento' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR ValidoFiltro = (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			VAR Atual = IF(Filtrado, [SLA Percentual de Cumprimento], CALCULATE([SLA Percentual de Cumprimento], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, IF(ValidoFiltro, CALCULATE([SLA Percentual de Cumprimento], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK()), CALCULATE([SLA Percentual de Cumprimento], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: SLA Logística
+		lineageTag: 91e0d91d-496d-49f2-ad7e-07b3640feef9
+
+	/// Variação % de SLA Entregas Realizadas (mês da compra). Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior.
+	measure 'SLA Variação Entregas Realizadas' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR ValidoFiltro = (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			VAR Atual = IF(Filtrado, [SLA Entregas Realizadas], CALCULATE([SLA Entregas Realizadas], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, IF(ValidoFiltro, CALCULATE([SLA Entregas Realizadas], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK()), CALCULATE([SLA Entregas Realizadas], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: SLA Logística
+		lineageTag: d77a1149-4f9d-4995-baee-d3456bcebd59
+
+	/// Variação % de SLA Entregas Dentro do Prazo (mês da compra). Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior.
+	measure 'SLA Variação Dentro do Prazo' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR ValidoFiltro = (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			VAR Atual = IF(Filtrado, [SLA Entregas Dentro do Prazo], CALCULATE([SLA Entregas Dentro do Prazo], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, IF(ValidoFiltro, CALCULATE([SLA Entregas Dentro do Prazo], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK()), CALCULATE([SLA Entregas Dentro do Prazo], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: SLA Logística
+		lineageTag: 6870b593-cddb-4f6d-8073-97ae4fd320f5
+
+	/// Variação % de SLA Entregas Fora do Prazo (mês da compra). Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior.
+	measure 'SLA Variação Fora do Prazo' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR ValidoFiltro = (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			VAR Atual = IF(Filtrado, [SLA Entregas Fora do Prazo], CALCULATE([SLA Entregas Fora do Prazo], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, IF(ValidoFiltro, CALCULATE([SLA Entregas Fora do Prazo], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK()), CALCULATE([SLA Entregas Fora do Prazo], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: SLA Logística
+		lineageTag: 4a2ebfc9-b9e7-41c5-a961-19e29163b2d0
+
+	/// Variação % da Média de Dias de Atraso (mês da compra). Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior.
+	measure 'SLA Variação Média Dias de Atraso' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR ValidoFiltro = (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			VAR Atual = IF(Filtrado, [SLA Média de Dias de Atraso], CALCULATE([SLA Média de Dias de Atraso], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, IF(ValidoFiltro, CALCULATE([SLA Média de Dias de Atraso], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK()), CALCULATE([SLA Média de Dias de Atraso], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: SLA Logística
+		lineageTag: ef32f138-8f4c-4b0f-a997-5c97ec5910bc
+
+	/// Cor do Cumprimento do SLA: vermelho (#FF4D6D) abaixo de 90%, verde-limão (#B6FF3B) a partir de 90%. Retorna cor HEX para formatação condicional. Cinza (#A7B4C8) se sem valor.
+	measure 'SLA Cor Cumprimento' =
+			VAR Cumprimento = [SLA Percentual de Cumprimento]
+			RETURN IF(ISBLANK(Cumprimento), "#A7B4C8", IF(Cumprimento < 0.9, "#FF4D6D", "#B6FF3B"))
+		displayFolder: SLA Logística
+		lineageTag: 70ab7f19-a483-40d7-bf78-6079d0f20644
+
+	measure Média_Dias = AVG(Data_Entrega_Cliente)
+		displayFolder: SLA Logística
+		lineageTag: c8f5d1f0-dc6f-4f64-afd3-0ab0257e0d70
+
+	/// Média de dias entre a data de compra e a data de entrega ao cliente, por pedido Delivered com entrega preenchida. Datas sem hora (Data_Compra e Data_Entrega_Cliente). Cada pedido conta uma vez.
+	measure 'SLA Média de Dias de Entrega' =
+			VAR Pedidos = SUMMARIZE(FILTER(f_base, f_base[Order_Status] = "delivered" && NOT ISBLANK(f_base[Data_Entrega_Cliente])), f_base[Order_Id], "Dias", MIN(f_base[Data_Entrega_Cliente]) - MIN(f_base[Data_Compra]))
+			RETURN AVERAGEX(Pedidos, [Dias])
+		formatString: #,##0.00 "dias"
+		displayFolder: SLA Logística
+		lineageTag: ee0c61f8-39c3-4b5c-be31-6e3cd957dae8
+
+	/// Soma dos dias de atraso dos pedidos Delivered entregues após a data estimada (comparação por dia, Data_* sem hora). Cada pedido conta uma vez. Dias por pedido = Data_Entrega_Cliente - Data_Entrega_Estimada.
+	measure 'SLA Total de Dias de Atraso' =
+			VAR Atrasos = SUMMARIZE(FILTER(f_base, f_base[Order_Status] = "delivered" && NOT ISBLANK(f_base[Data_Entrega_Cliente]) && f_base[Data_Entrega_Cliente] > f_base[Data_Entrega_Estimada]), f_base[Order_Id], "Dias", VALUE(MIN(f_base[Data_Entrega_Cliente]) - MIN(f_base[Data_Entrega_Estimada])))
+			RETURN SUMX(Atrasos, [Dias])
+		formatString: #,##0 "dias"
+		displayFolder: SLA Logística
+		lineageTag: 0b3789e5-a820-4d23-b7a7-fd1b8681592c
+
+	/// Pedidos Delivered entregues com atraso maior que o limite escolhido em Limite Atraso[Limite_Dias] (padrão 2 dias sem seleção única). Atraso em dias por data (Data_Entrega_Cliente - Data_Entrega_Estimada). Cada pedido conta uma vez.
+	measure 'SLA Pedidos Atraso Acima do Limite' =
+			VAR Limite = SELECTEDVALUE('Limite Atraso'[Limite_Dias], 2)
+			RETURN CALCULATE(DISTINCTCOUNT(f_base[Order_Id]), FILTER(f_base, f_base[Order_Status] = "delivered" && NOT ISBLANK(f_base[Data_Entrega_Cliente]) && DATEDIFF(f_base[Data_Entrega_Estimada], f_base[Data_Entrega_Cliente], DAY) > Limite))
+		formatString: #,##0
+		displayFolder: SLA Logística
+		lineageTag: afdb50e4-1561-4e35-900d-2b487903df89
+
+	/// Percentual de entregas fora do prazo: SLA Entregas Fora do Prazo / SLA Entregas Realizadas (base Delivered, comparação por dia).
+	measure 'SLA Percentual Fora do Prazo' = DIVIDE([SLA Entregas Fora do Prazo], [SLA Entregas Realizadas])
+		formatString: 0.00%
+		displayFolder: SLA Logística
+		lineageTag: 59bc962f-8769-423c-a196-324a0ddbf832
+
+	/// Card HTML do percentual de entregas fora do prazo (SLA). Mesmo padrão visual da faixa HTML KPIs Logística. Fundo externo transparente.
+	measure 'HTML Card Fora do Prazo' =
+			VAR css = "<style>html,body{height:100%;margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;color:#F8FAFC}"
+			& ".card{container-type:inline-size;box-sizing:border-box;height:100%;padding:14px 14px;background:#17243A;border:1px solid #34445D;border-radius:14px;display:flex;flex-direction:column;justify-content:space-between}"
+			& ".accent{width:36px;height:3px;border-radius:2px;margin-bottom:8px;background:#ff4d6d}"
+			& ".label{font-size:12px;line-height:1.3;letter-spacing:.04em;text-transform:uppercase;color:#A7B4C8}"
+			& ".value{font-size:clamp(15px,14cqw,40px);font-weight:700;margin-top:6px;line-height:1.1;white-space:nowrap;overflow:hidden;color:#ff4d6d}"
+			& ".sub{font-size:12px;color:#7f93b3;margin-top:8px}</style>"
+			VAR Valor = [SLA Percentual Fora do Prazo]
+			VAR Card = "<div class='card'><div><div class='accent'></div><div class='label'>Fora do Prazo (%)</div></div><div><div class='value'>" & IF(ISBLANK(Valor), "-", FORMAT(Valor, "0.00%")) & "</div><div class='sub'>Entregues após a data estimada / realizadas</div></div></div>"
+			RETURN css & Card
+		displayFolder: Visuais HTML Logística
+		lineageTag: edf3158e-da79-456d-8123-8c93b775cf01
+
+	/// Variação % do percentual de fora do prazo (SLA Percentual Fora do Prazo). Com filtro: período selecionado vs anterior de mesma duração. Sem filtro: último mês completo vs mês anterior.
+	measure 'SLA Variação Fora do Prazo %' =
+			VAR Filtrado = ISFILTERED(d_calendario)
+			VAR MaxD = CALCULATE(MAX(f_base[Data_Compra]), REMOVEFILTERS(d_calendario), REMOVEFILTERS(f_base[Data_Compra]))
+			VAR UltMes = IF(MaxD = EOMONTH(MaxD, 0), DATE(YEAR(MaxD), MONTH(MaxD), 1), EDATE(DATE(YEAR(MaxD), MONTH(MaxD), 1), -1))
+			VAR QtdDatas = COUNTROWS(VALUES(d_calendario[Date]))
+			VAR DataIni = MIN(d_calendario[Date])
+			VAR DataFim = MAX(d_calendario[Date])
+			VAR DiasPeriodo = DATEDIFF(DataIni, DataFim, DAY) + 1
+			VAR InicioAnt = DataIni - QtdDatas
+			VAR FimAnt = DataIni - 1
+			VAR InicioDados = MINX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR FimDados = MAXX(ALL(f_base[Data_Compra]), f_base[Data_Compra])
+			VAR ValidoFiltro = (QtdDatas = DiasPeriodo) && (InicioAnt >= InicioDados) && (DataFim <= FimDados)
+			VAR Atual = IF(Filtrado, [SLA Percentual Fora do Prazo], CALCULATE([SLA Percentual Fora do Prazo], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], UltMes, EOMONTH(UltMes, 0))))
+			VAR Anterior = IF(Filtrado, IF(ValidoFiltro, CALCULATE([SLA Percentual Fora do Prazo], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], InicioAnt, FimAnt)), BLANK()), CALCULATE([SLA Percentual Fora do Prazo], REMOVEFILTERS(d_calendario), DATESBETWEEN(d_calendario[Date], EDATE(UltMes, -1), EOMONTH(UltMes, -1))))
+			RETURN IF(ISBLANK(Atual) || ISBLANK(Anterior) || Anterior = 0, BLANK(), DIVIDE(Atual - Anterior, Anterior))
+		formatString: 0.00%
+		displayFolder: SLA Logística
+		lineageTag: 7c9d9b30-b8c4-4945-abe3-06e9165fe94c
+
+	/// Cor da Taxa de Recompra no Mês: verde-limão (#B6FF3B) acima de 2%, vermelho (#FF4D6D) até 2%. Cinza (#A7B4C8) se sem valor. Retorna HEX para formatação condicional.
+	measure 'Cor Taxa de Recompra' =
+			VAR Taxa = [Taxa de Recompra no Mês]
+			RETURN IF(ISBLANK(Taxa), "#A7B4C8", IF(Taxa > 0.02, "#B6FF3B", "#FF4D6D"))
+		displayFolder: Retenção
+		lineageTag: cbf98e35-a292-4937-953f-b3b6937b054d
+
+	column Medidas_Placeholder
+		isHidden
+		lineageTag: b97c7e6d-aa27-422a-9087-9ed4b5539e5b
+		isNameInferred
+		sourceColumn: [Medidas_Placeholder]
+
+	partition _Medidas = calculated
+		mode: import
+		source = ROW("Medidas_Placeholder", BLANK())
+

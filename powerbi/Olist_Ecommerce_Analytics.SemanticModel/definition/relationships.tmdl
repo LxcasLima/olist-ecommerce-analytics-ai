@@ -1,0 +1,61 @@
+relationship AutoDetected_a48059fc-fbc6-4b6e-97fc-fa523cd5820b
+	fromColumn: f_base.Product_Category_Name
+	toColumn: d_product.Product_Category_Name
+
+relationship AutoDetected_4e228f3a-3d7f-4e5f-928d-96daf246d225
+	fromColumn: f_base.Customer_State
+	toColumn: d_state.Customer_State
+
+relationship AutoDetected_4453017c-5390-48a3-9607-1ec6614930bf
+	fromColumn: f_base.Customer_City
+	toColumn: d_city.Customer_City
+
+relationship rel_cal_compra
+	fromColumn: f_base.Data_Compra
+	toColumn: d_calendario.Date
+
+relationship rel_cal_aprovacao
+	isActive: false
+	fromColumn: f_base.Data_Aprovacao
+	toColumn: d_calendario.Date
+
+relationship rel_cal_transportadora
+	isActive: false
+	fromColumn: f_base.Data_Envio_Transportadora
+	toColumn: d_calendario.Date
+
+relationship rel_cal_entrega
+	isActive: false
+	fromColumn: f_base.Data_Entrega_Cliente
+	toColumn: d_calendario.Date
+
+relationship rel_cal_estimada
+	isActive: false
+	fromColumn: f_base.Data_Entrega_Estimada
+	toColumn: d_calendario.Date
+
+relationship beaab3d4-6288-4ed8-b48b-a111b3049e40
+	joinOnDateBehavior: datePartOnly
+	fromColumn: f_base.Order_Purchase_Timestamp
+	toColumn: LocalDateTable_e2c22c25-3c93-4acd-be21-bc70ab9b4acf.Date
+
+relationship 479134c5-7540-4fba-86ad-e8507ae3008f
+	joinOnDateBehavior: datePartOnly
+	fromColumn: f_base.Order_Approved_At
+	toColumn: LocalDateTable_a823b3a3-b3b6-4beb-af83-953fbcdb03ef.Date
+
+relationship cfed6032-8f7d-4049-998b-7296a1482265
+	joinOnDateBehavior: datePartOnly
+	fromColumn: f_base.Order_Delivered_Carrier_Date
+	toColumn: LocalDateTable_011cb848-ec77-4b97-9042-68dbb89389ff.Date
+
+relationship b129c9e4-1311-46fb-b6fb-a4bccff695b9
+	joinOnDateBehavior: datePartOnly
+	fromColumn: f_base.Order_Delivered_Customer_Date
+	toColumn: LocalDateTable_526908a4-987a-408c-8eea-9c0fa0d6e6ce.Date
+
+relationship 92ee0d89-cf68-4001-80c9-897087f58ae3
+	joinOnDateBehavior: datePartOnly
+	fromColumn: f_base.Order_Estimated_Delivery_Date
+	toColumn: LocalDateTable_17cef27e-e030-411c-9342-0978e5500adb.Date
+

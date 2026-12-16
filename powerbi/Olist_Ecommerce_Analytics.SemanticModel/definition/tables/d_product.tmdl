@@ -1,0 +1,26 @@
+table d_product
+	lineageTag: 8781dd79-53d4-45c5-aeba-321e83af15be
+
+	column Product_Category_Name
+		dataType: string
+		lineageTag: f81a5d22-0ace-455a-8059-fa13cce500ab
+		summarizeBy: none
+		sourceColumn: Product_Category_Name
+
+		annotation SummarizationSetBy = Automatic
+
+	partition d_product = m
+		mode: import
+		source =
+				let
+				    Fonte = f_base,
+				    #"Duplicatas Removidas" = Table.Distinct(Fonte, {"Product_Category_Name"}),
+				    #"Outras Colunas Removidas" = Table.SelectColumns(#"Duplicatas Removidas",{"Product_Category_Name"}),
+				    #"Linhas em Branco Removidas" = Table.SelectRows(#"Outras Colunas Removidas", each not List.IsEmpty(List.RemoveMatchingItems(Record.FieldValues(_), {"", null})))
+				in
+				    #"Linhas em Branco Removidas"
+
+	annotation PBI_NavigationStepName = Navegação
+
+	annotation PBI_ResultType = Table
+
